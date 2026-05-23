@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
-  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search,
+  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search, X, Loader2,
 } from "lucide-react";
 
 export const Route = createFileRoute("/app")({
@@ -21,7 +21,7 @@ const navItems: NavItem[] = [
 ];
 
 import { useAuth } from "../context/AuthContext";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 function AppLayout() {
@@ -73,17 +73,17 @@ function AppLayout() {
         </nav>
         <div className="flex flex-col gap-2 items-center">
           <ThemeToggle />
-          <button 
+          <button
             onClick={() => { logout(); nav({ to: "/login" }); }}
             className="h-11 w-11 flex items-center justify-center rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition"
           >
             <LogOut className="h-5 w-5" />
           </button>
           <div className="relative">
-            <img 
-              src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`} 
-              alt={user.name} 
-              className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)] bg-muted" 
+            <img
+              src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
+              alt={user.name}
+              className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)] bg-muted"
             />
             <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-background" />
           </div>
@@ -111,79 +111,121 @@ import axios from "axios";
 import { useSocket } from "../context/SocketContext";
 
 export function ChatListPanel({ active }: { active?: string }) {
-  const [users, setUsers] = useState<any[]>([]);
+  const [recentChats, setRecentChats] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [messageResults, setMessageResults] = useState<any[]>([]);
   const [search, setSearch] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<"All" | "Unread">("All");
   const { onlineUsers, socket } = useSocket();
+  const { user: currentUser } = useAuth();
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        const res = await axios.get("/users");
-        setUsers(res.data);
-      } catch (error) {
-        console.error("Failed to fetch users", error);
-      }
-    };
-    fetchUsers();
+  // ── Fetch recent chat list (users we've talked to) ────────────────────────
+  const fetchRecentChats = useCallback(async () => {
+    try {
+      const res = await axios.get("/users/chats");
+      setRecentChats(res.data);
+    } catch (error) {
+      console.error("Failed to fetch recent chats", error);
+    }
   }, []);
 
-  const { user: currentUser } = useAuth();
+  useEffect(() => {
+    fetchRecentChats();
+  }, [fetchRecentChats]);
 
-  // Request browser notification permission on mount
+  // ── Request browser notification permission ────────────────────────────────
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
   }, []);
 
+  // ── Debounced server-side search ──────────────────────────────────────────
+  useEffect(() => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+
+    if (!search.trim()) {
+      setSearchResults([]);
+      setMessageResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    setIsSearching(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const [usersRes, msgsRes] = await Promise.all([
+          axios.get(`/users/search?q=${encodeURIComponent(search.trim())}`),
+          axios.get(`/messages/search-all?q=${encodeURIComponent(search.trim())}`)
+        ]);
+        setSearchResults(usersRes.data);
+        setMessageResults(msgsRes.data);
+      } catch (err) {
+        console.error("Search failed", err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 400);
+
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    };
+  }, [search]);
+
+  // ── Socket: real-time sidebar updates ────────────────────────────────────
   useEffect(() => {
     if (!socket) return;
 
     const handleNewMessage = (newMessage: any) => {
       const senderId = String(newMessage.senderId);
 
-      // Update the users list state locally — no API re-fetch needed
-      setUsers(prev => {
-        const exists = prev.some(u => String(u.id) === senderId);
-        if (!exists) {
-          // New sender not in list yet — re-fetch once
-          axios.get("/users").then(res => setUsers(res.data)).catch(console.error);
+      setRecentChats(prev => {
+        const existingIdx = prev.findIndex(u => String(u.id) === senderId);
+        const isActiveChat = String(active) === senderId;
+
+        if (existingIdx === -1) {
+          // New sender not in list yet – re-fetch
+          fetchRecentChats();
           return prev;
         }
 
-        return prev
-          .map(u => {
-            if (String(u.id) === senderId) {
-              const isActiveChat = String(active) === senderId;
-              return {
-                ...u,
-                lastMessage: newMessage.message || "📎 Attachment",
-                time: new Date(newMessage.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                unread: isActiveChat ? 0 : (u.unread || 0) + 1,
-              };
-            }
-            return u;
-          })
-          // Move the sender to the top of the list
-          .sort((a, b) => (String(a.id) === senderId ? -1 : String(b.id) === senderId ? 1 : 0));
+        const updated = prev.map(u => {
+          if (String(u.id) === senderId) {
+            return {
+              ...u,
+              lastMessage: newMessage.messageType === "text"
+                ? newMessage.message
+                : `Sent a ${newMessage.messageType}`,
+              time: new Date(newMessage.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              unread: isActiveChat ? 0 : (u.unread || 0) + 1,
+            };
+          }
+          return u;
+        });
+
+        // Move sender to top
+        const senderEntry = updated.find(u => String(u.id) === senderId);
+        const rest = updated.filter(u => String(u.id) !== senderId);
+        return senderEntry ? [senderEntry, ...rest] : updated;
       });
 
-      // Fire browser notification if tab is not focused or not in that chat
+      // Browser notification if tab not focused
       if (document.hidden || String(active) !== senderId) {
-        const sender = users.find(u => String(u.id) === senderId);
+        const sender = recentChats.find(u => String(u.id) === senderId);
         if (sender && "Notification" in window && Notification.permission === "granted") {
           new Notification(`New message from ${sender.name}`, {
             body: newMessage.message || "Sent an attachment",
-            icon: sender.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${sender.username}`,
+            icon: sender.avatar,
             tag: senderId,
           });
         }
       }
     };
 
-    // When we open a chat and mark messages seen, clear the unread badge for that user
     const handleMarkedSeen = ({ senderId }: { senderId: string }) => {
-      setUsers(prev => prev.map(u => u.id === senderId ? { ...u, unread: 0 } : u));
+      setRecentChats(prev => prev.map(u => u.id === senderId ? { ...u, unread: 0 } : u));
     };
 
     socket.on("newMessage", handleNewMessage);
@@ -192,21 +234,21 @@ export function ChatListPanel({ active }: { active?: string }) {
       socket.off("newMessage", handleNewMessage);
       socket.off("markedSeen", handleMarkedSeen);
     };
-  }, [socket, active, users, currentUser]);
+  }, [socket, active, recentChats, fetchRecentChats]);
 
+  // Clear unread when we open a chat
   useEffect(() => {
     if (active) {
-      setUsers(prev => prev.map(u => u.id === active ? { ...u, unread: 0 } : u));
+      setRecentChats(prev => prev.map(u => u.id === active ? { ...u, unread: 0 } : u));
     }
   }, [active]);
 
-  const filteredUsers = users.filter(u => {
-    if (search.trim()) {
-      return u.name.toLowerCase().includes(search.toLowerCase()) || u.username.toLowerCase().includes(search.toLowerCase());
-    }
-    // If no search, only show users we have chatted with
-    return u.lastMessage || u.unread > 0;
-  });
+  // ── Filtered display list (when not searching) ────────────────────────────
+  const displayChats = activeFilter === "Unread"
+    ? recentChats.filter(u => u.unread > 0)
+    : recentChats;
+
+  const isSearchMode = search.trim().length > 0;
 
   return (
     <div className="w-full md:w-[340px] flex-shrink-0 glass border-r border-border/50 flex flex-col h-full">
@@ -217,55 +259,174 @@ export function ChatListPanel({ active }: { active?: string }) {
         </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input 
+          <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search people, messages…" 
-            className="w-full h-10 pl-9 pr-3 rounded-xl bg-input/50 border border-border focus:border-[var(--neon)] focus:outline-none focus:ring-2 focus:ring-[var(--neon)]/30 text-sm" 
+            placeholder="Search people, messages…"
+            className="w-full h-10 pl-9 pr-9 rounded-xl bg-input/50 border border-border focus:border-[var(--neon)] focus:outline-none focus:ring-2 focus:ring-[var(--neon)]/30 text-sm"
           />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
-        <div className="flex gap-2 mt-3 text-xs">
-          {["All", "Unread", "Groups", "Pinned"].map((t, i) => (
-            <button key={t} className={`px-3 py-1.5 rounded-full transition ${i === 0 ? "bg-foreground text-background" : "glass hover:bg-accent/50"}`}>{t}</button>
-          ))}
-        </div>
-      </div>
-      <div className="flex-1 overflow-y-auto scrollbar-thin">
-        {filteredUsers.length === 0 && (
-          <div className="p-6 text-center text-sm text-muted-foreground">
-            {search ? "No users found." : "No active chats. Search to start one!"}
+        {!isSearchMode && (
+          <div className="flex gap-2 mt-3 text-xs">
+            {(["All", "Unread"] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setActiveFilter(t)}
+                className={`px-3 py-1.5 rounded-full transition ${activeFilter === t ? "bg-foreground text-background" : "glass hover:bg-accent/50"}`}
+              >
+                {t}
+                {t === "Unread" && recentChats.some(u => u.unread > 0) && (
+                  <span className="ml-1.5 inline-flex items-center justify-center h-4 min-w-4 px-1 text-[10px] bg-[var(--neon)] text-white rounded-full">
+                    {recentChats.reduce((acc, u) => acc + (u.unread || 0), 0)}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
         )}
-        {filteredUsers.map(c => {
-          const isOnline = onlineUsers.includes(c.id);
-          return (
-            <Link
-              key={c.id}
-              to="/app/chats/$id"
-              params={{ id: c.id }}
-              className={`flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition border-l-2 ${active === c.id ? "bg-accent/50 border-[var(--neon)]" : "border-transparent"}`}
-            >
-              <div className="relative shrink-0">
-                <img src={c.avatar} alt={c.name} className="h-12 w-12 rounded-full bg-muted" />
-                {isOnline && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-[var(--success)] ring-2 ring-card" />}
+      </div>
+
+      <div className="flex-1 overflow-y-auto scrollbar-thin">
+        {/* ── Search mode ───────────────────────────────────────────────── */}
+        {isSearchMode ? (
+          <div>
+            {isSearching ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Searching…
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium truncate">{c.name}</span>
-                  <span className="text-[10px] text-muted-foreground shrink-0">{c.time}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 mt-0.5">
-                  <span className={`text-xs truncate ${c.typing ? "text-[var(--neon)]" : "text-muted-foreground"}`}>
-                    {c.typing ? "typing…" : (c.lastMessage || "Start a conversation")}
-                  </span>
-                  {c.unread > 0 && (
-                    <span className="text-[10px] font-semibold bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] text-white rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center">{c.unread}</span>
-                  )}
-                </div>
+            ) : (
+              <>
+                {/* People results */}
+                {searchResults.length > 0 && (
+                  <div>
+                    <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      People
+                    </div>
+                    {searchResults.map(u => {
+                      const isOnline = onlineUsers.includes(u.id);
+                      return (
+                        <Link
+                          key={u.id}
+                          to="/app/chats/$id"
+                          params={{ id: u.id }}
+                          onClick={() => setSearch("")}
+                          className={`flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition border-l-2 ${active === u.id ? "bg-accent/50 border-[var(--neon)]" : "border-transparent"}`}
+                        >
+                          <div className="relative shrink-0">
+                            <img src={u.avatar} alt={u.name} className="h-11 w-11 rounded-full bg-muted" />
+                            {isOnline && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-[var(--success)] ring-2 ring-card" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium truncate">{u.name}</div>
+                            <div className="text-xs text-muted-foreground truncate">@{u.username}</div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Message results */}
+                {messageResults.length > 0 && (
+                  <div>
+                    <div className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Messages
+                    </div>
+                    {messageResults.map((msg: any) => {
+                      const otherId = String(msg.senderId?._id || msg.senderId) === String(currentUser?._id)
+                        ? String(msg.receiverId?._id || msg.receiverId)
+                        : String(msg.senderId?._id || msg.senderId);
+                      const otherUser = msg.senderId?._id ? (
+                        String(msg.senderId._id) === String(currentUser?._id) ? msg.receiverId : msg.senderId
+                      ) : null;
+
+                      return (
+                        <Link
+                          key={msg._id}
+                          to="/app/chats/$id"
+                          params={{ id: otherId }}
+                          onClick={() => setSearch("")}
+                          className="flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition border-l-2 border-transparent"
+                        >
+                          <div className="relative shrink-0">
+                            <img
+                              src={otherUser?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${otherUser?.username || otherId}`}
+                              alt={otherUser?.name || "User"}
+                              className="h-11 w-11 rounded-full bg-muted"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium truncate text-sm">{otherUser?.name || "User"}</div>
+                            <div className="text-xs text-muted-foreground truncate">{msg.message}</div>
+                            <div className="text-[10px] text-muted-foreground/60">
+                              {new Date(msg.createdAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {searchResults.length === 0 && messageResults.length === 0 && (
+                  <div className="p-6 text-center text-sm text-muted-foreground">
+                    No results found for "<span className="text-foreground">{search}</span>"
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          /* ── Recent chats list ─────────────────────────────────────── */
+          <>
+            {displayChats.length === 0 && (
+              <div className="p-6 text-center text-sm text-muted-foreground">
+                {activeFilter === "Unread" ? "No unread messages." : "No chats yet. Search to start one!"}
               </div>
-            </Link>
-          );
-        })}
+            )}
+            {displayChats.map(c => {
+              const isOnline = onlineUsers.includes(c.id);
+              return (
+                <Link
+                  key={c.id}
+                  to="/app/chats/$id"
+                  params={{ id: c.id }}
+                  className={`flex items-center gap-3 px-4 py-3 hover:bg-accent/50 transition border-l-2 ${active === c.id ? "bg-accent/50 border-[var(--neon)]" : "border-transparent"}`}
+                >
+                  <div className="relative shrink-0">
+                    <img src={c.avatar} alt={c.name} className="h-12 w-12 rounded-full bg-muted" />
+                    {isOnline && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-[var(--success)] ring-2 ring-card" />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium truncate">{c.name}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">{c.time}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                      <span className={`text-xs truncate ${c.typing ? "text-[var(--neon)]" : "text-muted-foreground"}`}>
+                        {c.typing ? "typing…" : (c.lastMessage || "Start a conversation")}
+                      </span>
+                      {c.unread > 0 && (
+                        <span className="text-[10px] font-semibold bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] text-white rounded-full h-5 min-w-5 px-1.5 flex items-center justify-center">
+                          {c.unread}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </>
+        )}
       </div>
     </div>
   );

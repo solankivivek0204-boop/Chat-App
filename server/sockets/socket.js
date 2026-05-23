@@ -7,8 +7,9 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
     cors: {
-        origin: process.env.FRONTEND_URL || "http://localhost:5173",
-        methods: ["GET", "POST"]
+        origin: [process.env.FRONTEND_URL || "http://localhost:8080", "http://localhost:5173", "http://localhost:3000"],
+        methods: ["GET", "POST"],
+        credentials: true
     }
 });
 
@@ -49,6 +50,26 @@ io.on('connection', (socket) => {
         if (mySocketId) {
             io.to(mySocketId).emit('markedSeen', { senderId });
         }
+    });
+
+    // ── Group Chat Socket Events ──────────────────────────
+    // Join a socket room for a group
+    socket.on('joinGroup', ({ groupId }) => {
+        socket.join(`group_${groupId}`);
+    });
+
+    // Leave a socket room for a group
+    socket.on('leaveGroup', ({ groupId }) => {
+        socket.leave(`group_${groupId}`);
+    });
+
+    // Group typing indicators
+    socket.on('groupTyping', ({ groupId }) => {
+        socket.to(`group_${groupId}`).emit('groupTyping', { groupId, senderId: userId });
+    });
+
+    socket.on('groupStopTyping', ({ groupId }) => {
+        socket.to(`group_${groupId}`).emit('groupStopTyping', { groupId, senderId: userId });
     });
 
     socket.on('disconnect', () => {

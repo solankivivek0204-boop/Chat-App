@@ -21,7 +21,9 @@ import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppNotificationsRouteImport } from './routes/app.notifications'
 import { Route as AppGroupsRouteImport } from './routes/app.groups'
 import { Route as AppCallsRouteImport } from './routes/app.calls'
+import { Route as AppGroupsIndexRouteImport } from './routes/app.groups.index'
 import { Route as AppChatsIndexRouteImport } from './routes/app.chats.index'
+import { Route as AppGroupsIdRouteImport } from './routes/app.groups.$id'
 import { Route as AppChatsIdRouteImport } from './routes/app.chats.$id'
 
 const VerifyRoute = VerifyRouteImport.update({
@@ -84,10 +86,20 @@ const AppCallsRoute = AppCallsRouteImport.update({
   path: '/calls',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGroupsIndexRoute = AppGroupsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppGroupsRoute,
+} as any)
 const AppChatsIndexRoute = AppChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
   getParentRoute: () => AppRoute,
+} as any)
+const AppGroupsIdRoute = AppGroupsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppGroupsRoute,
 } as any)
 const AppChatsIdRoute = AppChatsIdRouteImport.update({
   id: '/chats/$id',
@@ -104,12 +116,14 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
-  '/app/groups': typeof AppGroupsRoute
+  '/app/groups': typeof AppGroupsRouteWithChildren
   '/app/notifications': typeof AppNotificationsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/': typeof AppIndexRoute
   '/app/chats/$id': typeof AppChatsIdRoute
+  '/app/groups/$id': typeof AppGroupsIdRoute
   '/app/chats/': typeof AppChatsIndexRoute
+  '/app/groups/': typeof AppGroupsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -119,12 +133,13 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
-  '/app/groups': typeof AppGroupsRoute
   '/app/notifications': typeof AppNotificationsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app': typeof AppIndexRoute
   '/app/chats/$id': typeof AppChatsIdRoute
+  '/app/groups/$id': typeof AppGroupsIdRoute
   '/app/chats': typeof AppChatsIndexRoute
+  '/app/groups': typeof AppGroupsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -136,12 +151,14 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
-  '/app/groups': typeof AppGroupsRoute
+  '/app/groups': typeof AppGroupsRouteWithChildren
   '/app/notifications': typeof AppNotificationsRoute
   '/app/settings': typeof AppSettingsRoute
   '/app/': typeof AppIndexRoute
   '/app/chats/$id': typeof AppChatsIdRoute
+  '/app/groups/$id': typeof AppGroupsIdRoute
   '/app/chats/': typeof AppChatsIndexRoute
+  '/app/groups/': typeof AppGroupsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -159,7 +176,9 @@ export interface FileRouteTypes {
     | '/app/settings'
     | '/app/'
     | '/app/chats/$id'
+    | '/app/groups/$id'
     | '/app/chats/'
+    | '/app/groups/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -169,12 +188,13 @@ export interface FileRouteTypes {
     | '/signup'
     | '/verify'
     | '/app/calls'
-    | '/app/groups'
     | '/app/notifications'
     | '/app/settings'
     | '/app'
     | '/app/chats/$id'
+    | '/app/groups/$id'
     | '/app/chats'
+    | '/app/groups'
   id:
     | '__root__'
     | '/'
@@ -190,7 +210,9 @@ export interface FileRouteTypes {
     | '/app/settings'
     | '/app/'
     | '/app/chats/$id'
+    | '/app/groups/$id'
     | '/app/chats/'
+    | '/app/groups/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -289,12 +311,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCallsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/groups/': {
+      id: '/app/groups/'
+      path: '/'
+      fullPath: '/app/groups/'
+      preLoaderRoute: typeof AppGroupsIndexRouteImport
+      parentRoute: typeof AppGroupsRoute
+    }
     '/app/chats/': {
       id: '/app/chats/'
       path: '/chats'
       fullPath: '/app/chats/'
       preLoaderRoute: typeof AppChatsIndexRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/app/groups/$id': {
+      id: '/app/groups/$id'
+      path: '/$id'
+      fullPath: '/app/groups/$id'
+      preLoaderRoute: typeof AppGroupsIdRouteImport
+      parentRoute: typeof AppGroupsRoute
     }
     '/app/chats/$id': {
       id: '/app/chats/$id'
@@ -306,9 +342,23 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppGroupsRouteChildren {
+  AppGroupsIdRoute: typeof AppGroupsIdRoute
+  AppGroupsIndexRoute: typeof AppGroupsIndexRoute
+}
+
+const AppGroupsRouteChildren: AppGroupsRouteChildren = {
+  AppGroupsIdRoute: AppGroupsIdRoute,
+  AppGroupsIndexRoute: AppGroupsIndexRoute,
+}
+
+const AppGroupsRouteWithChildren = AppGroupsRoute._addFileChildren(
+  AppGroupsRouteChildren,
+)
+
 interface AppRouteChildren {
   AppCallsRoute: typeof AppCallsRoute
-  AppGroupsRoute: typeof AppGroupsRoute
+  AppGroupsRoute: typeof AppGroupsRouteWithChildren
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -318,7 +368,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppCallsRoute: AppCallsRoute,
-  AppGroupsRoute: AppGroupsRoute,
+  AppGroupsRoute: AppGroupsRouteWithChildren,
   AppNotificationsRoute: AppNotificationsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,

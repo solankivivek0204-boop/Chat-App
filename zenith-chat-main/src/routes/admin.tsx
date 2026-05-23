@@ -1,40 +1,20 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Users, MessageSquare, AlertTriangle, Activity, TrendingUp, TrendingDown,
   Search, MoreVertical, Shield, Ban, Trash2, Eye, MapPin, Smartphone,
-  LayoutDashboard, UserCog, Flag, FileWarning, ScrollText, ArrowUpRight,
+  LayoutDashboard, UserCog, Flag, FileWarning, ScrollText, ArrowUpRight, Loader2, Check
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import axios from "axios";
+import { useAuth } from "@/context/AuthContext";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin · NebulaChat" }, { name: "description", content: "Admin dashboard" }] }),
   component: Admin,
 });
-
-const stats = [
-  { label: "Total users", value: "184,392", delta: "+12.4%", up: true, icon: Users, color: "from-[var(--neon)] to-[var(--primary)]" },
-  { label: "Active now", value: "42,118", delta: "+3.1%", up: true, icon: Activity, color: "from-[var(--neon-2)] to-[var(--neon)]" },
-  { label: "Messages today", value: "8.4M", delta: "+18%", up: true, icon: MessageSquare, color: "from-[var(--primary)] to-[var(--neon-2)]" },
-  { label: "Open reports", value: "27", delta: "-22%", up: false, icon: AlertTriangle, color: "from-destructive to-[var(--neon)]" },
-];
-
-const users = [
-  { name: "Aurora Lin", email: "aurora@nebula.chat", role: "User", status: "Active", joined: "Jan 12, 2024", country: "US" },
-  { name: "Kai Nakamura", email: "kai@nebula.chat", role: "Pro", status: "Active", joined: "Mar 4, 2024", country: "JP" },
-  { name: "Mira Cohen", email: "mira@nebula.chat", role: "Admin", status: "Active", joined: "Aug 1, 2023", country: "IL" },
-  { name: "Sienna Park", email: "sienna@nebula.chat", role: "User", status: "Suspended", joined: "Feb 22, 2024", country: "KR" },
-  { name: "Theo Castillo", email: "theo@nebula.chat", role: "User", status: "Active", joined: "Jun 9, 2024", country: "MX" },
-  { name: "Liam O'Brien", email: "liam@nebula.chat", role: "Pro", status: "Banned", joined: "Sep 14, 2024", country: "IE" },
-];
-
-const reports = [
-  { user: "Anonymous", target: "@spamuser24", reason: "Spam / promotional", severity: "high", time: "5m ago" },
-  { user: "Aurora Lin", target: "@trolll", reason: "Harassment", severity: "high", time: "1h ago" },
-  { user: "Kai Nakamura", target: "Group: Crypto Hub", reason: "Illegal content", severity: "medium", time: "2h ago" },
-  { user: "Mira Cohen", target: "@adbot", reason: "Bot behavior", severity: "low", time: "1d ago" },
-];
 
 const navItems = [
   { id: "overview", icon: LayoutDashboard, label: "Overview" },
@@ -46,8 +26,132 @@ const navItems = [
 ];
 
 function Admin() {
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+
   const [section, setSection] = useState("overview");
   const [query, setQuery] = useState("");
+
+  const [stats, setStats] = useState<any>(null);
+  const [chartData, setChartData] = useState<number[]>([]);
+  
+  const [users, setUsers] = useState<any[]>([]);
+  const [reports, setReports] = useState<any[]>([]);
+  const [logs, setLogs] = useState<any[]>([]);
+
+  const [loadingStats, setLoadingStats] = useState(true);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingReports, setLoadingReports] = useState(true);
+  const [loadingLogs, setLoadingLogs] = useState(true);
+
+  // Authentication & Role Check
+  useEffect(() => {
+    if (!authLoading) {
+      if (!user) {
+        navigate({ to: '/login' });
+      } else if (user.role !== 'admin' && user.role !== 'moderator') {
+        toast.error("Unauthorized access.");
+        navigate({ to: '/' });
+      }
+    }
+  }, [user, authLoading, navigate]);
+
+  // Fetch Dashboard Stats
+  useEffect(() => {
+    if (!user || (user.role !== 'admin' && user.role !== 'moderator')) return;
+    
+    axios.get('/admin/stats').then(res => {
+      setStats(res.data.stats);
+      setChartData(res.data.chartData);
+      setLoadingStats(false);
+    }).catch(err => {
+      console.error(err);
+      toast.error("Failed to load dashboard stats.");
+      setLoadingStats(false);
+    });
+
+    fetchUsers();
+    fetchReports();
+    fetchLogs();
+  }, [user]);
+
+  const fetchUsers = () => {
+    setLoadingUsers(true);
+    axios.get('/admin/users?limit=50').then(res => {
+      setUsers(res.data.users);
+      setLoadingUsers(false);
+    }).catch(err => {
+      console.error(err);
+      toast.error("Failed to load users.");
+      setLoadingUsers(false);
+    });
+  };
+
+  const fetchReports = () => {
+    setLoadingReports(true);
+    axios.get('/admin/reports').then(res => {
+      setReports(res.data);
+      setLoadingReports(false);
+    }).catch(err => {
+      console.error(err);
+      toast.error("Failed to load reports.");
+      setLoadingReports(false);
+    });
+  };
+
+  const fetchLogs = () => {
+    setLoadingLogs(true);
+    axios.get('/admin/logs/logins').then(res => {
+      setLogs(res.data);
+      setLoadingLogs(false);
+    }).catch(err => {
+      console.error(err);
+      toast.error("Failed to load logs.");
+      setLoadingLogs(false);
+    });
+  };
+
+  const handleUpdateUserStatus = async (id: string, status: string) => {
+    try {
+      await axios.patch(`/admin/users/${id}/status`, { status });
+      toast.success(`User marked as ${status}`);
+      fetchUsers();
+    } catch (err) {
+      toast.error("Failed to update user status.");
+    }
+  };
+
+  const handleDeleteUser = async (id: string) => {
+    if (!window.confirm("Are you sure you want to permanently delete this user?")) return;
+    try {
+      await axios.delete(`/admin/users/${id}`);
+      toast.success("User deleted successfully.");
+      fetchUsers();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to delete user.");
+    }
+  };
+
+  const handleUpdateReport = async (id: string, status: string) => {
+    try {
+      await axios.patch(`/admin/reports/${id}/status`, { status });
+      toast.success(`Report marked as ${status}`);
+      fetchReports();
+    } catch (err) {
+      toast.error("Failed to update report status.");
+    }
+  };
+
+  if (authLoading || !user || (user.role !== 'admin' && user.role !== 'moderator')) {
+    return <div className="h-screen w-screen flex items-center justify-center text-muted-foreground"><Loader2 className="animate-spin h-6 w-6 mr-2" /> Authenticating admin...</div>;
+  }
+
+  const statCards = [
+    { label: "Total users", value: stats?.totalUsers || 0, delta: "+Active", up: true, icon: Users, color: "from-[var(--neon)] to-[var(--primary)]" },
+    { label: "Active now", value: stats?.activeUsers || 0, delta: "Active", up: true, icon: Activity, color: "from-[var(--neon-2)] to-[var(--neon)]" },
+    { label: "Messages today", value: stats?.messagesToday || 0, delta: "Today", up: true, icon: MessageSquare, color: "from-[var(--primary)] to-[var(--neon-2)]" },
+    { label: "Open reports", value: stats?.openReports || 0, delta: "Pending", up: false, icon: AlertTriangle, color: "from-destructive to-[var(--neon)]" },
+  ];
 
   return (
     <div className="relative min-h-screen flex">
@@ -55,7 +159,7 @@ function Admin() {
 
       <aside className="hidden md:flex w-64 flex-col glass border-r border-border/50 p-5 sticky top-0 h-screen">
         <Logo />
-        <div className="mt-2 text-xs text-muted-foreground">Admin Console</div>
+        <div className="mt-2 text-xs text-[var(--neon)] font-medium bg-[var(--neon)]/10 px-2 py-1 rounded w-max inline-block">Admin Console</div>
         <nav className="mt-8 flex-1 space-y-1">
           {navItems.map(n => (
             <button
@@ -91,166 +195,328 @@ function Admin() {
               />
             </div>
             <ThemeToggle />
-            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=admin" className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)]" alt="" />
+            <img src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`} className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)]" alt="" />
           </div>
         </header>
 
         <div className="p-6 space-y-6">
           {/* Stats */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {stats.map(s => (
-              <div key={s.label} className="glass rounded-2xl p-5 hover:glow-neon transition">
-                <div className="flex items-start justify-between">
-                  <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${s.color} text-white flex items-center justify-center`}>
-                    <s.icon className="h-5 w-5" />
+          {section === "overview" && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {statCards.map(s => (
+                <div key={s.label} className="glass rounded-2xl p-5 hover:glow-neon transition">
+                  <div className="flex items-start justify-between">
+                    <div className={`h-10 w-10 rounded-xl bg-gradient-to-br ${s.color} text-white flex items-center justify-center`}>
+                      <s.icon className="h-5 w-5" />
+                    </div>
+                    <span className={`text-xs inline-flex items-center gap-1 ${s.up ? "text-[var(--success)]" : "text-destructive"}`}>
+                      {s.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />} {s.delta}
+                    </span>
                   </div>
-                  <span className={`text-xs inline-flex items-center gap-1 ${s.up ? "text-[var(--success)]" : "text-destructive"}`}>
-                    {s.up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />} {s.delta}
-                  </span>
+                  <div className="mt-4 text-2xl font-bold">
+                    {loadingStats ? <Loader2 className="h-5 w-5 animate-spin mt-1 mb-1 text-muted-foreground" /> : s.value.toLocaleString()}
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-1">{s.label}</div>
                 </div>
-                <div className="mt-4 text-2xl font-bold">{s.value}</div>
-                <div className="text-xs text-muted-foreground mt-1">{s.label}</div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {/* Charts */}
-          <div className="grid lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2 glass rounded-2xl p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="font-semibold">Message volume</h3>
-                  <p className="text-xs text-muted-foreground">Last 7 days</p>
+          {section === "overview" && (
+            <div className="grid lg:grid-cols-3 gap-4">
+              <div className="lg:col-span-2 glass rounded-2xl p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-semibold">Message volume</h3>
+                    <p className="text-xs text-muted-foreground">Last 7 days</p>
+                  </div>
+                  <button className="text-xs text-[var(--neon)] inline-flex items-center gap-1 hover:underline">View report <ArrowUpRight className="h-3 w-3" /></button>
                 </div>
-                <button className="text-xs text-[var(--neon)] inline-flex items-center gap-1 hover:underline">View report <ArrowUpRight className="h-3 w-3" /></button>
+                {loadingStats ? <div className="h-44 flex items-center justify-center"><Loader2 className="animate-spin text-muted-foreground" /></div> : <AreaChart data={chartData.length ? chartData : [0,0,0,0,0,0,0]} />}
               </div>
-              <AreaChart />
-            </div>
-            <div className="glass rounded-2xl p-6">
-              <h3 className="font-semibold">Active users</h3>
-              <p className="text-xs text-muted-foreground mb-4">By region</p>
-              <div className="space-y-3">
-                {[
-                  { region: "Americas", v: 78, c: "from-[var(--neon)] to-[var(--primary)]" },
-                  { region: "EMEA", v: 64, c: "from-[var(--neon-2)] to-[var(--neon)]" },
-                  { region: "Asia Pacific", v: 92, c: "from-[var(--primary)] to-[var(--neon-2)]" },
-                  { region: "Africa", v: 32, c: "from-destructive to-[var(--neon)]" },
-                ].map(r => (
-                  <div key={r.region}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">{r.region}</span>
-                      <span className="font-medium">{r.v}%</span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div className={`h-full rounded-full bg-gradient-to-r ${r.c}`} style={{ width: `${r.v}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Users table */}
-          <div className="glass rounded-2xl overflow-hidden">
-            <div className="flex items-center justify-between p-5 border-b border-border/50">
-              <div>
-                <h3 className="font-semibold">User management</h3>
-                <p className="text-xs text-muted-foreground">Manage accounts, roles, and access.</p>
-              </div>
-              <div className="flex gap-2">
-                {["All", "Active", "Suspended", "Banned"].map((t, i) => (
-                  <button key={t} className={`px-3 py-1.5 rounded-full text-xs transition ${i === 0 ? "bg-foreground text-background" : "glass"}`}>{t}</button>
-                ))}
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-xs text-muted-foreground bg-muted/30">
-                  <tr>
-                    <Th>User</Th><Th>Role</Th><Th>Status</Th><Th>Country</Th><Th>Joined</Th><Th>Actions</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.filter(u => u.name.toLowerCase().includes(query.toLowerCase()) || u.email.toLowerCase().includes(query.toLowerCase())).map(u => (
-                    <tr key={u.email} className="border-t border-border/50 hover:bg-accent/30 transition">
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-3">
-                          <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`} className="h-9 w-9 rounded-full" alt="" />
-                          <div>
-                            <div className="font-medium">{u.name}</div>
-                            <div className="text-xs text-muted-foreground">{u.email}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3"><span className="text-xs glass rounded-full px-2 py-1">{u.role}</span></td>
-                      <td className="px-5 py-3"><StatusPill status={u.status} /></td>
-                      <td className="px-5 py-3 text-muted-foreground">{u.country}</td>
-                      <td className="px-5 py-3 text-muted-foreground">{u.joined}</td>
-                      <td className="px-5 py-3">
-                        <div className="flex gap-1">
-                          <IconAction icon={Eye} />
-                          <IconAction icon={Ban} />
-                          <IconAction icon={Trash2} danger />
-                          <IconAction icon={MoreVertical} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Reports + login logs */}
-          <div className="grid lg:grid-cols-2 gap-4">
-            <div className="glass rounded-2xl p-5">
-              <h3 className="font-semibold mb-1">Recent reports</h3>
-              <p className="text-xs text-muted-foreground mb-4">Content moderation queue</p>
-              <div className="space-y-2">
-                {reports.map((r, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-accent/40 transition">
-                    <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${
-                      r.severity === "high" ? "bg-destructive/20 text-destructive" :
-                      r.severity === "medium" ? "bg-[var(--neon-2)]/20 text-[var(--neon-2)]" :
-                      "bg-muted text-muted-foreground"
-                    }`}>
-                      <Flag className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">{r.target}</div>
-                      <div className="text-xs text-muted-foreground">{r.reason} · {r.time}</div>
-                    </div>
-                    <button className="text-xs px-3 py-1.5 rounded-full glass hover:bg-accent">Review</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="glass rounded-2xl p-5">
-              <h3 className="font-semibold mb-1">Login logs & devices</h3>
-              <p className="text-xs text-muted-foreground mb-4">Recent sign-ins · IP tracking</p>
-              <div className="space-y-2">
-                {[
-                  { user: "aurora@nebula.chat", ip: "172.58.41.22", loc: "San Francisco, US", device: "Chrome / macOS", suspicious: false },
-                  { user: "kai@nebula.chat", ip: "203.0.113.42", loc: "Tokyo, JP", device: "Safari / iOS", suspicious: false },
-                  { user: "spam24@nebula.chat", ip: "45.93.201.7", loc: "Unknown", device: "curl/8.4", suspicious: true },
-                  { user: "theo@nebula.chat", ip: "189.244.12.5", loc: "Mexico City, MX", device: "Firefox / Linux", suspicious: false },
-                ].map((l, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-accent/40 transition">
-                    <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${l.suspicious ? "bg-destructive/20 text-destructive" : "bg-accent"}`}>
-                      <Smartphone className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">{l.user}</div>
-                      <div className="text-xs text-muted-foreground inline-flex items-center gap-1.5">
-                        <MapPin className="h-3 w-3" /> {l.loc} · {l.ip} · {l.device}
+              <div className="glass rounded-2xl p-6">
+                <h3 className="font-semibold">Active users</h3>
+                <p className="text-xs text-muted-foreground mb-4">By status</p>
+                <div className="space-y-3">
+                  {[
+                    { region: "Active", v: stats ? Math.round((stats.activeUsers / stats.totalUsers) * 100) : 0, c: "from-[var(--neon)] to-[var(--primary)]" },
+                    { region: "Online", v: stats ? Math.round((stats.onlineUsers / stats.totalUsers) * 100) : 0, c: "from-[var(--neon-2)] to-[var(--neon)]" },
+                  ].map(r => (
+                    <div key={r.region}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-muted-foreground">{r.region}</span>
+                        <span className="font-medium">{r.v}%</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-muted overflow-hidden">
+                        <div className={`h-full rounded-full bg-gradient-to-r ${r.c}`} style={{ width: `${r.v}%` }} />
                       </div>
                     </div>
-                    {l.suspicious && <span className="text-[10px] uppercase tracking-wider bg-destructive/20 text-destructive px-2 py-1 rounded-full">Flagged</span>}
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          )}
+
+          {/* Users table */}
+          {(section === "overview" || section === "users") && (
+            <div className="glass rounded-2xl overflow-hidden">
+              <div className="flex items-center justify-between p-5 border-b border-border/50">
+                <div>
+                  <h3 className="font-semibold">User management</h3>
+                  <p className="text-xs text-muted-foreground">Manage accounts, roles, and access.</p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-xs text-muted-foreground bg-muted/30">
+                    <tr>
+                      <Th>User</Th><Th>Role</Th><Th>Status</Th><Th>Device / IP</Th><Th>Joined</Th><Th>Actions</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loadingUsers ? (
+                      <tr><td colSpan={6} className="text-center py-10"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></td></tr>
+                    ) : users.length === 0 ? (
+                      <tr><td colSpan={6} className="text-center py-10 text-muted-foreground">No users found.</td></tr>
+                    ) : users.filter(u => u.name.toLowerCase().includes(query.toLowerCase()) || u.email.toLowerCase().includes(query.toLowerCase())).map(u => (
+                      <tr key={u.email} className="border-t border-border/50 hover:bg-accent/30 transition">
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-3">
+                            <img src={u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} className="h-9 w-9 rounded-full" alt="" />
+                            <div>
+                              <div className="font-medium">{u.name} {u.isOnline && <span className="inline-block w-2 h-2 rounded-full bg-[var(--success)] ml-1"></span>}</div>
+                              <div className="text-xs text-muted-foreground">{u.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3"><span className="text-xs glass rounded-full px-2 py-1 uppercase tracking-wider">{u.role}</span></td>
+                        <td className="px-5 py-3"><StatusPill status={u.status} /></td>
+                        <td className="px-5 py-3 text-muted-foreground text-xs">
+                           <div>{u.ip || 'Unknown'}</div>
+                           <div className="truncate max-w-[150px]">{u.device || 'Unknown'}</div>
+                        </td>
+                        <td className="px-5 py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString()}</td>
+                        <td className="px-5 py-3">
+                          <div className="flex gap-1">
+                            {u.status !== 'Active' && <IconAction icon={Check} onClick={() => handleUpdateUserStatus(u._id, 'Active')} title="Activate" />}
+                            {u.status !== 'Banned' && <IconAction icon={Ban} onClick={() => handleUpdateUserStatus(u._id, 'Banned')} title="Ban" />}
+                            <IconAction icon={Trash2} danger onClick={() => handleDeleteUser(u._id)} title="Delete" />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Reports + login logs */}
+          {(section === "overview" || section === "reports" || section === "logs") && (
+            <div className="grid lg:grid-cols-2 gap-4">
+              
+              {(section === "overview" || section === "reports") && (
+                <div className="glass rounded-2xl p-5">
+                  <h3 className="font-semibold mb-1">Recent reports</h3>
+                  <p className="text-xs text-muted-foreground mb-4">Content moderation queue</p>
+                  <div className="space-y-2">
+                    {loadingReports ? (
+                      <div className="py-10 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></div>
+                    ) : reports.length === 0 ? (
+                      <div className="py-10 text-center text-muted-foreground">No reports found.</div>
+                    ) : reports.map((r, i) => (
+                      <div key={r._id || i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-accent/40 transition">
+                        <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${
+                          r.severity === "high" ? "bg-destructive/20 text-destructive" :
+                          r.severity === "medium" ? "bg-[var(--neon-2)]/20 text-[var(--neon-2)]" :
+                          "bg-muted text-muted-foreground"
+                        }`}>
+                          <Flag className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">Target: {r.targetUser?.username || r.targetGroup?.name || "System"}</div>
+                          <div className="text-xs text-muted-foreground truncate">{r.reason} · {new Date(r.createdAt).toLocaleDateString()}</div>
+                        </div>
+                        {r.status === 'Pending' ? (
+                          <button onClick={() => handleUpdateReport(r._id, 'Reviewed')} className="text-xs px-3 py-1.5 rounded-full glass hover:bg-accent">Review</button>
+                        ) : (
+                          <span className="text-[10px] uppercase tracking-wider bg-accent px-2 py-1 rounded-full">{r.status}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(section === "overview" || section === "logs") && (
+                <div className="glass rounded-2xl p-5">
+                  <h3 className="font-semibold mb-1">Login logs & devices</h3>
+                  <p className="text-xs text-muted-foreground mb-4">Recent sign-ins · IP tracking</p>
+                  <div className="space-y-2">
+                    {loadingLogs ? (
+                      <div className="py-10 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></div>
+                    ) : logs.length === 0 ? (
+                      <div className="py-10 text-center text-muted-foreground">No logs found.</div>
+                    ) : logs.map((l, i) => (
+                      <div key={l._id || i} className="flex items-center gap-3 p-3 rounded-xl hover:bg-accent/40 transition">
+                        <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${l.suspicious ? "bg-destructive/20 text-destructive" : "bg-accent"}`}>
+                          <Smartphone className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">{l.user?.email || 'Unknown User'}</div>
+                          <div className="text-xs text-muted-foreground inline-flex items-center gap-1.5 truncate w-full">
+                            <MapPin className="h-3 w-3 shrink-0" /> {l.location} · {l.ip} · {l.device}
+                          </div>
+                        </div>
+                        {l.suspicious && <span className="text-[10px] uppercase tracking-wider bg-destructive/20 text-destructive px-2 py-1 rounded-full">Flagged</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            </div>
+          )}
+
+          {/* Moderation Section */}
+          {section === "moderation" && (
+            <div className="space-y-4">
+              <div className="glass rounded-2xl p-6">
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] text-white flex items-center justify-center">
+                    <Shield className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">Content Moderation</h3>
+                    <p className="text-xs text-muted-foreground">Manage banned & suspended accounts</p>
+                  </div>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-4 mb-6">
+                  {[
+                    { label: "Active Users", val: users.filter(u => u.status === 'Active').length, color: "text-[var(--success)]" },
+                    { label: "Suspended", val: users.filter(u => u.status === 'Suspended').length, color: "text-[var(--neon-2)]" },
+                    { label: "Banned", val: users.filter(u => u.status === 'Banned').length, color: "text-destructive" },
+                  ].map(s => (
+                    <div key={s.label} className="glass rounded-xl p-4 text-center">
+                      <div className={`text-2xl font-bold ${s.color}`}>{s.val}</div>
+                      <div className="text-xs text-muted-foreground mt-1">{s.label}</div>
+                    </div>
+                  ))}
+                </div>
+                <h4 className="text-sm font-medium mb-3 text-muted-foreground uppercase tracking-wider">Restricted Accounts</h4>
+                <div className="space-y-2">
+                  {loadingUsers ? (
+                    <div className="py-10 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></div>
+                  ) : users.filter(u => u.status !== 'Active').length === 0 ? (
+                    <div className="py-8 text-center text-muted-foreground">
+                      <Shield className="h-10 w-10 mx-auto mb-2 opacity-30" />
+                      <p className="text-sm">No restricted accounts. Platform is clean! 🎉</p>
+                    </div>
+                  ) : users.filter(u => u.status !== 'Active').map(u => (
+                    <div key={u._id} className="flex items-center gap-3 p-3 glass rounded-xl">
+                      <img src={u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} className="h-9 w-9 rounded-full" alt="" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium">{u.name}</div>
+                        <div className="text-xs text-muted-foreground">{u.email}</div>
+                      </div>
+                      <StatusPill status={u.status} />
+                      <div className="flex gap-1">
+                        <IconAction icon={Check} onClick={() => handleUpdateUserStatus(u._id, 'Active')} title="Restore Access" />
+                        {u.status !== 'Banned' && <IconAction icon={Ban} danger onClick={() => handleUpdateUserStatus(u._id, 'Banned')} title="Ban permanently" />}
+                        <IconAction icon={Trash2} danger onClick={() => handleDeleteUser(u._id)} title="Delete account" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Spam Detection Section */}
+          {section === "spam" && (
+            <div className="space-y-4">
+              <div className="glass rounded-2xl p-6">
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-destructive to-[var(--neon-2)] text-white flex items-center justify-center">
+                    <FileWarning className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">Automated Spam Detection</h3>
+                    <p className="text-xs text-muted-foreground">Real-time pattern analysis & threat monitoring</p>
+                  </div>
+                  <span className="ml-auto text-xs bg-[var(--success)]/20 text-[var(--success)] px-3 py-1 rounded-full flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)] animate-pulse" /> Active
+                  </span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                  {[
+                    { label: "Threats Blocked", val: "0", icon: Shield, color: "from-[var(--success)] to-[var(--neon)]" },
+                    { label: "Flagged Messages", val: reports.length.toString(), icon: Flag, color: "from-[var(--neon-2)] to-[var(--neon)]" },
+                    { label: "Suspicious Logins", val: logs.filter((l: any) => l.suspicious).length.toString(), icon: Activity, color: "from-destructive to-[var(--neon-2)]" },
+                    { label: "Banned Accounts", val: users.filter(u => u.status === 'Banned').length.toString(), icon: Ban, color: "from-destructive to-[var(--primary)]" },
+                  ].map(s => (
+                    <div key={s.label} className="glass rounded-xl p-4">
+                      <div className={`h-9 w-9 rounded-lg bg-gradient-to-br ${s.color} text-white flex items-center justify-center mb-3`}>
+                        <s.icon className="h-4 w-4" />
+                      </div>
+                      <div className="text-2xl font-bold">{s.val}</div>
+                      <div className="text-xs text-muted-foreground mt-1">{s.label}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid lg:grid-cols-2 gap-4">
+                  <div className="glass rounded-xl p-4">
+                    <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-[var(--neon)]" /> Detection Rules
+                    </h4>
+                    <div className="space-y-3">
+                      {[
+                        { rule: "Rapid message flooding", status: "Active", desc: ">10 msgs in 30s" },
+                        { rule: "Phishing link detection", status: "Active", desc: "URL pattern analysis" },
+                        { rule: "Offensive content filter", status: "Active", desc: "NLP keyword matching" },
+                        { rule: "Duplicate message spam", status: "Active", desc: "Hash-based deduplication" },
+                        { rule: "Account takeover detection", status: "Active", desc: "IP anomaly detection" },
+                      ].map(r => (
+                        <div key={r.rule} className="flex items-center justify-between p-2.5 rounded-lg hover:bg-accent/30 transition">
+                          <div>
+                            <div className="text-sm font-medium">{r.rule}</div>
+                            <div className="text-xs text-muted-foreground">{r.desc}</div>
+                          </div>
+                          <span className="text-[10px] bg-[var(--success)]/20 text-[var(--success)] px-2 py-1 rounded-full uppercase tracking-wider">{r.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="glass rounded-xl p-4">
+                    <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                      <AlertTriangle className="h-4 w-4 text-[var(--neon-2)]" /> Suspicious Logins
+                    </h4>
+                    <div className="space-y-2 max-h-64 overflow-y-auto scrollbar-thin">
+                      {logs.filter((l: any) => l.suspicious).length === 0 ? (
+                        <div className="py-8 text-center text-muted-foreground">
+                          <Shield className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                          <p className="text-xs">No suspicious activity detected</p>
+                        </div>
+                      ) : logs.filter((l: any) => l.suspicious).map((l: any, i: number) => (
+                        <div key={l._id || i} className="flex items-center gap-3 p-2.5 rounded-lg bg-destructive/10 border border-destructive/20">
+                          <Smartphone className="h-4 w-4 text-destructive shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium truncate">{l.user?.email}</div>
+                            <div className="text-xs text-muted-foreground truncate">{l.ip} · {l.device}</div>
+                          </div>
+                          <span className="text-[10px] bg-destructive/20 text-destructive px-2 py-1 rounded-full">Flagged</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </div>
@@ -270,20 +536,18 @@ function StatusPill({ status }: { status: string }) {
   return <span className={`text-xs rounded-full px-2.5 py-1 ${map[status] ?? "glass"}`}>{status}</span>;
 }
 
-function IconAction({ icon: Icon, danger }: { icon: typeof Eye; danger?: boolean }) {
+function IconAction({ icon: Icon, danger, onClick, title }: { icon: any; danger?: boolean; onClick?: () => void; title?: string }) {
   return (
-    <button className={`h-8 w-8 rounded-lg hover:bg-accent transition flex items-center justify-center ${danger ? "text-destructive" : "text-muted-foreground hover:text-foreground"}`}>
+    <button onClick={onClick} title={title} className={`h-8 w-8 rounded-lg hover:bg-accent transition flex items-center justify-center ${danger ? "text-destructive hover:bg-destructive/20" : "text-muted-foreground hover:text-foreground"}`}>
       <Icon className="h-4 w-4" />
     </button>
   );
 }
 
-function AreaChart() {
-  // simple SVG area chart
-  const data = [42, 58, 51, 78, 64, 82, 95];
-  const max = 100;
+function AreaChart({ data }: { data: number[] }) {
+  const max = Math.max(...data, 10);
   const w = 600, h = 180, pad = 16;
-  const step = (w - pad * 2) / (data.length - 1);
+  const step = (w - pad * 2) / (data.length - 1 || 1);
   const points = data.map((v, i) => `${pad + i * step},${h - pad - (v / max) * (h - pad * 2)}`);
   const path = `M ${points[0]} ${points.map(p => `L ${p}`).join(" ")}`;
   const area = `${path} L ${pad + (data.length - 1) * step},${h - pad} L ${pad},${h - pad} Z`;
@@ -301,7 +565,7 @@ function AreaChart() {
         const [x, y] = p.split(",").map(Number);
         return <circle key={i} cx={x} cy={y} r="3.5" fill="oklch(0.14 0.02 270)" stroke="oklch(0.78 0.22 295)" strokeWidth="2" />;
       })}
-      {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+      {["7d", "6d", "5d", "4d", "3d", "2d", "1d"].map((d, i) => (
         <text key={i} x={pad + i * step} y={h - 2} textAnchor="middle" fontSize="10" fill="currentColor" opacity="0.5">{d}</text>
       ))}
     </svg>

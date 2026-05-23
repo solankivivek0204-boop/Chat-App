@@ -1,4 +1,5 @@
 const User = require('../models/userModel.js');
+const LoginLog = require('../models/loginLogModel.js');
 const generateTokenAndSetCookie = require('../utils/generateToken.js');
 
 const signup = async (req, res) => {
@@ -64,6 +65,30 @@ const login = async (req, res) => {
             return res.status(400).json({ error: "Invalid username or password" });
         }
 
+        if (user.status === 'Banned') {
+            return res.status(403).json({ error: "Your account has been banned." });
+        }
+
+        if (user.status === 'Suspended') {
+            return res.status(403).json({ error: "Your account is temporarily suspended." });
+        }
+
+        // Log the login
+        try {
+            await LoginLog.create({
+                user: user._id,
+                ip: req.ip || req.headers['x-forwarded-for'] || 'Unknown',
+                device: req.headers['user-agent'] || 'Unknown'
+            });
+            
+            // Update lastActive and ip on the user object
+            user.lastActive = new Date();
+            user.ip = req.ip || req.headers['x-forwarded-for'] || 'Unknown';
+            await user.save();
+        } catch (logError) {
+            console.error("Failed to save login log:", logError);
+        }
+
         generateTokenAndSetCookie(user._id, res);
 
         res.status(200).json({
@@ -72,7 +97,8 @@ const login = async (req, res) => {
             username: user.username,
             email: user.email,
             avatar: user.avatar,
-            bio: user.bio
+            bio: user.bio,
+            role: user.role
         });
 
     } catch (error) {
