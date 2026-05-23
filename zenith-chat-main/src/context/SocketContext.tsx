@@ -21,7 +21,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     if (user && !loading) {
-      const newSocket = io("http://localhost:5000", {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+      const newSocket = io(backendUrl, {
         query: {
           userId: user._id,
         },

@@ -30,8 +30,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     setMounted(true);
-    // Only run on client
-    axios.defaults.baseURL = 'http://localhost:5000/api';
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
+    axios.defaults.baseURL = `${backendUrl}/api`;
     axios.defaults.withCredentials = true;
 
     const fetchMe = async () => {
