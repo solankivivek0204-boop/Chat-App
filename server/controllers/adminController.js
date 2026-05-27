@@ -124,12 +124,21 @@ exports.updateUser = async (req, res) => {
 // 4. Delete User Permanently
 exports.deleteUser = async (req, res) => {
     try {
+        const { id } = req.params;
+        console.log(`[deleteUser] Request by user '${req.user.username}' (Role: '${req.user.role}') to delete user ID: '${id}'`);
+
         if (req.user.role !== 'admin') {
+            console.log(`[deleteUser] Access denied: User is not an admin.`);
             return res.status(403).json({ error: 'Only admins can delete users' });
         }
-        const { id } = req.params;
-        await User.findByIdAndDelete(id);
-        // Could also delete their messages, reports, etc. for GDPR, but leaving it simple for now.
+
+        const deletedUser = await User.findByIdAndDelete(id);
+        if (!deletedUser) {
+            console.log(`[deleteUser] User ID '${id}' not found.`);
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        console.log(`[deleteUser] User '${deletedUser.username}' successfully deleted.`);
         res.status(200).json({ message: 'User deleted successfully' });
     } catch (error) {
         console.error('Error in deleteUser:', error.message);
@@ -191,3 +200,32 @@ exports.getLoginLogs = async (req, res) => {
         res.status(500).json({ error: 'Failed to fetch login logs' });
     }
 };
+
+// 8. Change User Password directly from Admin Panel
+exports.changeUserPassword = async (req, res) => {
+    try {
+        if (req.user.role !== 'admin') {
+            return res.status(403).json({ error: 'Only admins can change user passwords' });
+        }
+        const { id } = req.params;
+        const { password } = req.body;
+
+        if (!password || password.length < 6) {
+            return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+        }
+
+        const user = await User.findById(id);
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        user.password = password;
+        await user.save();
+
+        res.status(200).json({ message: 'Password updated successfully' });
+    } catch (error) {
+        console.error('Error in changeUserPassword:', error.message);
+        res.status(500).json({ error: 'Failed to change user password' });
+    }
+};
+

@@ -14,7 +14,7 @@ interface Props {
 export function GroupSettingsModal({ group, currentUser, onClose, onUpdated }: Props) {
   const [name, setName] = useState(group?.name || "");
   const [description, setDescription] = useState(group?.description || "");
-  const [isPrivate, setIsPrivate] = useState(group?.isPrivate ?? true);
+  const [isPrivate, setIsPrivate] = useState<boolean>(group?.isPrivate ?? true);
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
   const isAdmin = (group?.admin?._id || group?.admin) === currentUser?._id;

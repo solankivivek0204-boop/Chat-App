@@ -4,12 +4,14 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Users, MessageSquare, AlertTriangle, Activity, TrendingUp, TrendingDown,
   Search, MoreVertical, Shield, Ban, Trash2, Eye, MapPin, Smartphone,
-  LayoutDashboard, UserCog, Flag, FileWarning, ScrollText, ArrowUpRight, Loader2, Check
+  LayoutDashboard, UserCog, Flag, FileWarning, ScrollText, ArrowUpRight, Loader2, Check,
+  LogOut, Key
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
+import { useSocket } from "../context/SocketContext";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin · NebulaChat" }, { name: "description", content: "Admin dashboard" }] }),
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/admin")({
 const navItems = [
   { id: "overview", icon: LayoutDashboard, label: "Overview" },
   { id: "users", icon: UserCog, label: "Users" },
+  { id: "chat", icon: MessageSquare, label: "Chat" },
   { id: "reports", icon: Flag, label: "Reports" },
   { id: "moderation", icon: Shield, label: "Moderation" },
   { id: "logs", icon: ScrollText, label: "Login logs" },
@@ -26,8 +29,138 @@ const navItems = [
 ];
 
 function Admin() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
+
+  const { socket, onlineUsers } = useSocket();
+  const [chatSearch, setChatSearch] = useState("");
+  const [chatUsers, setChatUsers] = useState<any[]>([]);
+  const [selectedChatUser, setSelectedChatUser] = useState<any>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [adminChatInput, setAdminChatInput] = useState("");
+  const adminChatEndRef = useRef<HTMLDivElement>(null);
+
+  // Debounced search for chat users (excl. ourselves)
+  useEffect(() => {
+    if (!user) return;
+    const delayDebounceFn = setTimeout(() => {
+      axios.get(`/admin/users?query=${chatSearch}&limit=100`).then(res => {
+        const filtered = res.data.users.filter((u: any) => u._id !== user._id);
+        setChatUsers(filtered);
+      }).catch(console.error);
+    }, 300);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [chatSearch, user]);
+
+  // Fetch message history with selected user
+  useEffect(() => {
+    if (!selectedChatUser) return;
+    axios.get(`/messages/${selectedChatUser._id}?page=1&limit=100`).then(res => {
+      const data = res.data;
+      const msgs = Array.isArray(data) ? data : data.messages;
+      setChatMessages(msgs || []);
+    }).catch(console.error);
+
+    // Mark messages as seen
+    axios.post(`/messages/seen/${selectedChatUser._id}`).then(() => {
+      if (socket) socket.emit("markedSeen", { senderId: selectedChatUser._id });
+    }).catch(console.error);
+  }, [selectedChatUser, socket]);
+
+  // Auto scroll chat to bottom
+  useEffect(() => {
+    adminChatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages]);
+
+  // Listen to socket newMessage in real-time
+  useEffect(() => {
+    if (!socket || !user) return;
+
+    const handleNewMessage = (msg: any) => {
+      if (!selectedChatUser) return;
+
+      const msgSenderId = String(msg.senderId);
+      const msgReceiverId = String(msg.receiverId);
+      const activeChatId = String(selectedChatUser._id);
+      const myId = String(user._id);
+
+      const isFromSelected = msgSenderId === activeChatId && msgReceiverId === myId;
+      const isFromMe = msgSenderId === myId && msgReceiverId === activeChatId;
+
+      if (isFromSelected || isFromMe) {
+        setChatMessages(prev => {
+          if (prev.some(m => String(m._id) === String(msg._id))) return prev;
+          return [...prev, msg];
+        });
+
+        if (isFromSelected) {
+          axios.post(`/messages/seen/${selectedChatUser._id}`).then(() => {
+            socket.emit("markedSeen", { senderId: selectedChatUser._id });
+          }).catch(console.error);
+        }
+      }
+    };
+
+    socket.on("newMessage", handleNewMessage);
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+    };
+  }, [socket, selectedChatUser, user]);
+
+  const handleSendAdminChatMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminChatInput.trim() || !selectedChatUser) return;
+    try {
+      const res = await axios.post(`/messages/send/${selectedChatUser._id}`, { message: adminChatInput });
+      setChatMessages(prev => [...prev, res.data]);
+      setAdminChatInput("");
+      if (socket) socket.emit("stopTyping", { receiverId: selectedChatUser._id });
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to send message.");
+    }
+  };
+
+  const handleSelectChatUser = (u: any) => {
+    setSelectedChatUser(u);
+  };
+
+  const [changePasswordModal, setChangePasswordModal] = useState<{
+    isOpen: boolean;
+    userId: string;
+    username: string;
+  }>({ isOpen: false, userId: "", username: "" });
+  const [newPassword, setNewPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate({ to: "/login" });
+    } catch (err) {
+      toast.error("Failed to sign out.");
+    }
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      toast.error("Password must be at least 6 characters.");
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      await axios.patch(`/admin/users/${changePasswordModal.userId}/password`, { password: newPassword });
+      toast.success(`Password for ${changePasswordModal.username} updated successfully.`);
+      setChangePasswordModal({ isOpen: false, userId: "", username: "" });
+      setNewPassword("");
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to update password.");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
 
   const [section, setSection] = useState("overview");
   const [query, setQuery] = useState("");
@@ -48,7 +181,7 @@ function Admin() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        navigate({ to: '/login' });
+        navigate({ to: '/login', search: { redirect: '/admin' } });
       } else if (user.role !== 'admin' && user.role !== 'moderator') {
         toast.error("Unauthorized access.");
         navigate({ to: '/' });
@@ -173,8 +306,14 @@ function Admin() {
             </button>
           ))}
         </nav>
-        <div className="space-y-2">
+        <div className="space-y-3 pt-4 border-t border-border/50">
           <Link to="/" className="block text-xs text-muted-foreground hover:text-foreground">← Back to site</Link>
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition text-left"
+          >
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
         </div>
       </aside>
 
@@ -195,6 +334,13 @@ function Admin() {
               />
             </div>
             <ThemeToggle />
+            <button
+              onClick={handleLogout}
+              title="Sign out"
+              className="p-2 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition"
+            >
+              <LogOut className="h-5 w-5" />
+            </button>
             <img src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`} className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)]" alt="" />
           </div>
         </header>
@@ -299,6 +445,7 @@ function Admin() {
                         <td className="px-5 py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString()}</td>
                         <td className="px-5 py-3">
                           <div className="flex gap-1">
+                            <IconAction icon={Key} onClick={() => setChangePasswordModal({ isOpen: true, userId: u._id, username: u.username })} title="Change Password" />
                             {u.status !== 'Active' && <IconAction icon={Check} onClick={() => handleUpdateUserStatus(u._id, 'Active')} title="Activate" />}
                             {u.status !== 'Banned' && <IconAction icon={Ban} onClick={() => handleUpdateUserStatus(u._id, 'Banned')} title="Ban" />}
                             <IconAction icon={Trash2} danger onClick={() => handleDeleteUser(u._id)} title="Delete" />
@@ -308,6 +455,126 @@ function Admin() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {/* Chat Section */}
+          {section === "chat" && (
+            <div className="glass rounded-2xl h-[calc(100vh-140px)] flex overflow-hidden border border-border/50">
+              {/* User List Panel (Left) */}
+              <div className="w-80 border-r border-border/50 flex flex-col h-full bg-accent/5">
+                <div className="p-4 border-b border-border/50">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <input
+                      value={chatSearch}
+                      onChange={e => setChatSearch(e.target.value)}
+                      placeholder="Search users to chat…"
+                      className="w-full h-10 pl-9 pr-3 rounded-xl bg-input/50 border border-border focus:border-[var(--neon)] focus:outline-none focus:ring-2 focus:ring-[var(--neon)]/30 text-sm text-foreground"
+                    />
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1">
+                  {chatUsers.length === 0 ? (
+                    <div className="py-8 text-center text-muted-foreground text-xs">No users found</div>
+                  ) : (
+                    chatUsers.map((u: any) => {
+                      const isOnline = onlineUsers.includes(u._id);
+                      const isSelected = selectedChatUser?._id === u._id;
+                      return (
+                        <button
+                          key={u._id}
+                          onClick={() => handleSelectChatUser(u)}
+                          className={`w-full flex items-center gap-3 p-3 rounded-xl transition text-left ${isSelected ? 'bg-gradient-to-r from-[var(--neon)]/15 to-[var(--primary)]/15 border border-[var(--neon)]/30' : 'hover:bg-accent/40'}`}
+                        >
+                          <div className="relative">
+                            <img src={u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`} className="h-10 w-10 rounded-full" alt="" />
+                            {isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-card" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-semibold truncate text-foreground">{u.name}</div>
+                            <div className="text-xs text-muted-foreground truncate">@{u.username}</div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Chat Window Panel (Right) */}
+              <div className="flex-1 flex flex-col h-full bg-accent/2">
+                {selectedChatUser ? (
+                  <>
+                    {/* Header */}
+                    <div className="h-16 px-6 border-b border-border/50 flex items-center justify-between bg-accent/5">
+                      <div className="flex items-center gap-3">
+                        <img src={selectedChatUser.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${selectedChatUser.username}`} className="h-10 w-10 rounded-full" alt="" />
+                        <div>
+                          <div className="font-semibold text-sm text-foreground">{selectedChatUser.name}</div>
+                          <div className="text-xs flex items-center gap-1.5 mt-0.5">
+                            {onlineUsers.includes(selectedChatUser._id) ? (
+                              <>
+                                <span className="h-2 w-2 rounded-full bg-[var(--success)] inline-block animate-pulse" />
+                                <span className="text-[var(--success)]">Online</span>
+                              </>
+                            ) : (
+                              <span className="text-muted-foreground">Offline</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Messages Area */}
+                    <div className="flex-1 overflow-y-auto scrollbar-thin p-6 space-y-4">
+                      {chatMessages.length === 0 ? (
+                        <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
+                          No messages yet. Say hello! 👋
+                        </div>
+                      ) : (
+                        chatMessages.map((msg: any) => {
+                          const isMe = msg.senderId === user?._id;
+                          const msgTime = new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                          return (
+                            <div key={msg._id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                              <div className={`max-w-md px-4 py-2.5 rounded-2xl shadow-sm text-sm ${isMe ? 'bg-gradient-to-br from-[var(--neon)] via-[var(--primary)] to-[var(--neon-2)] text-white rounded-br-sm' : 'glass rounded-bl-sm text-foreground'}`}>
+                                <div>{msg.message}</div>
+                                <div className={`text-[10px] mt-1 text-right ${isMe ? 'text-white/70' : 'text-muted-foreground'}`}>{msgTime}</div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                      <div ref={adminChatEndRef} />
+                    </div>
+
+                    {/* Input Area */}
+                    <form onSubmit={handleSendAdminChatMessage} className="p-4 border-t border-border/50 bg-accent/5">
+                      <div className="flex gap-2">
+                        <input
+                          value={adminChatInput}
+                          onChange={e => setAdminChatInput(e.target.value)}
+                          placeholder="Type a message…"
+                          className="flex-1 h-11 px-4 rounded-xl bg-input/50 border border-border focus:border-[var(--neon)] focus:outline-none focus:ring-2 focus:ring-[var(--neon)]/30 text-sm text-foreground"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!adminChatInput.trim()}
+                          className="h-11 px-5 rounded-xl bg-gradient-to-br from-[var(--neon)] via-[var(--primary)] to-[var(--neon-2)] text-white hover:scale-[1.02] active:scale-[0.98] transition flex items-center justify-center disabled:opacity-50 font-medium"
+                        >
+                          Send
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
+                    <MessageSquare className="h-12 w-12 opacity-25 mb-3" />
+                    <p className="text-sm">Select a user from the list to start chatting.</p>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -422,6 +689,7 @@ function Admin() {
                       </div>
                       <StatusPill status={u.status} />
                       <div className="flex gap-1">
+                        <IconAction icon={Key} onClick={() => setChangePasswordModal({ isOpen: true, userId: u._id, username: u.username })} title="Change Password" />
                         <IconAction icon={Check} onClick={() => handleUpdateUserStatus(u._id, 'Active')} title="Restore Access" />
                         {u.status !== 'Banned' && <IconAction icon={Ban} danger onClick={() => handleUpdateUserStatus(u._id, 'Banned')} title="Ban permanently" />}
                         <IconAction icon={Trash2} danger onClick={() => handleDeleteUser(u._id)} title="Delete account" />
@@ -519,6 +787,54 @@ function Admin() {
           )}
         </div>
       </main>
+
+      {changePasswordModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md glass border border-border/50 rounded-2xl p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <h3 className="text-lg font-bold text-foreground">Change Password</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Reset password for user <span className="text-[var(--neon)] font-semibold">@{changePasswordModal.username}</span>
+            </p>
+            <form onSubmit={handleUpdatePassword} className="mt-5 space-y-4">
+              <div>
+                <label className="text-xs text-muted-foreground font-medium">New Password</label>
+                <input
+                  type="password"
+                  placeholder="Enter at least 6 characters"
+                  value={newPassword}
+                  onChange={e => setNewPassword(e.target.value)}
+                  className="mt-1 w-full h-10 px-3 rounded-xl bg-input/50 border border-border focus:border-[var(--neon)] focus:outline-none focus:ring-2 focus:ring-[var(--neon)]/30 text-sm text-foreground"
+                  required
+                  minLength={6}
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChangePasswordModal({ isOpen: false, userId: "", username: "" });
+                    setNewPassword("");
+                  }}
+                  className="h-10 px-4 rounded-xl text-sm font-medium hover:bg-accent transition text-muted-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingPassword}
+                  className="h-10 px-5 rounded-xl text-sm font-medium bg-gradient-to-r from-[var(--neon)] to-[var(--primary)] text-white hover:glow-primary transition flex items-center justify-center gap-2"
+                >
+                  {updatingPassword ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "Save Password"
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

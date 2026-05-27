@@ -6,6 +6,7 @@ const {
     getUsers,
     updateUser,
     deleteUser,
+    changeUserPassword,
     getReports,
     updateReport,
     getLoginLogs
@@ -22,7 +23,9 @@ router.get('/stats', getDashboardStats);
 // Users
 router.get('/users', getUsers);
 router.patch('/users/:id/status', updateUser);
+router.patch('/users/:id/password', changeUserPassword);
 router.delete('/users/:id', deleteUser);
+
 
 // Reports
 router.get('/reports', getReports);

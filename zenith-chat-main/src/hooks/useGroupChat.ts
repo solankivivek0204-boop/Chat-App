@@ -35,7 +35,15 @@ export function useGroupChat(groupId: string) {
     setLoadingMore(false);
   };
 
-  const sendMessage = async (payload: { message?: string; messageType?: string; media?: string; replyTo?: string | null }) => {
+  const sendMessage = async (payload: {
+    message?: string;
+    messageType?: string;
+    media?: string;
+    mediaPublicId?: string;
+    mediaMimeType?: string;
+    mediaSize?: number;
+    replyTo?: string | null;
+  }) => {
     const res = await axios.post(`/groups/${groupId}/messages`, payload);
     setMessages(prev => [...prev, res.data]);
     return res.data;

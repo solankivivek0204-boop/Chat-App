@@ -2,8 +2,10 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
-  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search, X, Loader2,
+  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search, X, Loader2, Shield
 } from "lucide-react";
+import { toast } from "sonner";
+
 
 export const Route = createFileRoute("/app")({
   head: () => ({ meta: [{ title: "NebulaChat" }, { name: "description", content: "Your conversations" }] }),
@@ -70,6 +72,17 @@ function AppLayout() {
               </Link>
             );
           })}
+          {(user?.role === "admin" || user?.role === "moderator") && (
+            <Link
+              to="/admin"
+              className="group relative h-11 w-11 flex items-center justify-center rounded-xl transition-all hover:bg-accent/50 text-muted-foreground hover:text-foreground border border-[var(--neon)]/20 hover:border-[var(--neon)]"
+            >
+              <Shield className="h-5 w-5 text-[var(--neon)]" />
+              <span className="absolute left-full ml-3 px-2 py-1 rounded-md text-xs glass-strong opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap transition z-50">
+                Admin Panel
+              </span>
+            </Link>
+          )}
         </nav>
         <div className="flex flex-col gap-2 items-center">
           <ThemeToggle />
@@ -102,6 +115,11 @@ function AppLayout() {
             </Link>
           );
         })}
+        {(user?.role === "admin" || user?.role === "moderator") && (
+          <Link to="/admin" className="h-10 w-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-[var(--neon)] transition">
+            <Shield className="h-5 w-5 text-[var(--neon)]" />
+          </Link>
+        )}
       </nav>
     </div>
   );

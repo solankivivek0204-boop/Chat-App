@@ -21,19 +21,20 @@ interface AuthContextType {
   logout: () => Promise<void>;
 }
 
+// Configure axios globally at module load time — must be before any API call
+const backendUrl = typeof window !== 'undefined'
+  ? (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000')
+  : 'http://localhost:5000';
+axios.defaults.baseURL = `${backendUrl}/api`;
+axios.defaults.withCredentials = true;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-    axios.defaults.baseURL = `${backendUrl}/api`;
-    axios.defaults.withCredentials = true;
-
     const fetchMe = async () => {
       try {
         const res = await axios.get('/auth/me');

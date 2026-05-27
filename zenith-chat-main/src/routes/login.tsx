@@ -3,15 +3,25 @@ import { AuthShell, Field, GoogleButton, PrimaryButton } from "@/components/auth
 import { useState, FormEvent } from "react";
 import { useAuth } from "../context/AuthContext";
 
+type LoginSearch = {
+  redirect?: string;
+};
+
 export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>): LoginSearch => {
+    return {
+      redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    };
+  },
   head: () => ({ meta: [{ title: "Sign in — NebulaChat" }, { name: "description", content: "Sign in to NebulaChat" }] }),
   component: Login,
 });
 
 function Login() {
   const nav = useNavigate();
+  const search = Route.useSearch();
   const { login } = useAuth();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [formErrors, setFormErrors] = useState<any>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -21,12 +31,15 @@ function Login() {
     setIsSubmitting(true);
     try {
       setFormErrors({});
-      await login(email, password);
-      nav({ to: "/app" });
+      await login(username, password);
+      const targetPath = search.redirect || "/app";
+      nav({ to: targetPath as any });
     } catch (error: any) {
-      const msg = error.response?.data?.error || "";
-      if (msg.includes("password") || msg.includes("username") || msg.includes("Invalid")) {
+      const msg = error.response?.data?.error || "Login failed. Please try again.";
+      if (msg.toLowerCase().includes("password") || msg.toLowerCase().includes("username") || msg.toLowerCase().includes("invalid")) {
         setFormErrors({ password: msg });
+      } else if (msg.toLowerCase().includes("banned") || msg.toLowerCase().includes("suspended")) {
+        setFormErrors({ _general: msg });
       } else {
         setFormErrors({ _general: msg });
       }
@@ -46,13 +59,18 @@ function Login() {
         <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
       </div>
       <form onSubmit={submit} className="space-y-4">
+        {formErrors._general && (
+          <div className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-sm text-destructive">
+            {formErrors._general}
+          </div>
+        )}
         <Field 
           label="Username" 
           type="text" 
           placeholder="your_username" 
           required 
-          value={email}
-          onChange={(e: any) => { setEmail(e.target.value); setFormErrors({}); }}
+          value={username}
+          onChange={(e: any) => { setUsername(e.target.value); setFormErrors({}); }}
           error={formErrors.username}
         />
         <Field 
