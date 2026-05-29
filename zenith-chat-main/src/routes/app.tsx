@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
-  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search, X, Loader2, Shield
+  Home, MessageCircle, Users, Phone, Bell, Settings, LogOut, Search, X, Loader2, Shield, LayoutDashboard
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -28,6 +28,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 function AppLayout() {
   const path = useRouterState({ select: s => s.location.pathname });
+  const isChatRoom = /^\/app\/chats\/.+/.test(path) || /^\/app\/groups\/.+/.test(path);
   const { user, loading, logout } = useAuth();
   const nav = useNavigate();
 
@@ -92,35 +93,151 @@ function AppLayout() {
           >
             <LogOut className="h-5 w-5" />
           </button>
-          <div className="relative">
-            <img
-              src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
-              alt={user.name}
-              className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)] bg-muted"
-            />
-            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-background" />
-          </div>
+          {/* Clickable profile avatar with dropdown */}
+          <ProfileDropdown user={user} logout={logout} nav={nav} />
         </div>
       </aside>
 
       <Outlet />
 
       {/* Mobile bottom nav */}
-      <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 glass-strong rounded-2xl px-2 py-2 flex justify-around">
-        {navItems.slice(0, 5).map(item => {
-          const active = item.exact ? path === item.to : path.startsWith(item.to);
-          return (
-            <Link key={item.to} to={item.to as any} className={`h-10 w-10 rounded-xl flex items-center justify-center transition ${active ? "bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] text-white" : "text-muted-foreground"}`}>
-              <item.icon className="h-5 w-5" />
+      {!isChatRoom && (
+        <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 glass-strong rounded-2xl px-2 py-2 flex justify-around">
+          {navItems.slice(0, 5).map(item => {
+            const active = item.exact ? path === item.to : path.startsWith(item.to);
+            return (
+              <Link key={item.to} to={item.to as any} className={`h-10 w-10 rounded-xl flex items-center justify-center transition ${active ? "bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] text-white" : "text-muted-foreground"}`}>
+                <item.icon className="h-5 w-5" />
+              </Link>
+            );
+          })}
+          {(user?.role === "admin" || user?.role === "moderator") && (
+            <Link to="/admin" className="h-10 w-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-[var(--neon)] transition">
+              <Shield className="h-5 w-5 text-[var(--neon)]" />
             </Link>
-          );
-        })}
-        {(user?.role === "admin" || user?.role === "moderator") && (
-          <Link to="/admin" className="h-10 w-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-[var(--neon)] transition">
-            <Shield className="h-5 w-5 text-[var(--neon)]" />
-          </Link>
-        )}
-      </nav>
+          )}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+// ── Profile avatar dropdown ──────────────────────────────────────────────────
+function ProfileDropdown({ user, logout, nav }: { user: any; logout: () => void; nav: any }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const isAdmin = user?.role === "admin" || user?.role === "moderator";
+
+  return (
+    <div ref={ref} className="relative">
+      {/* Avatar button */}
+      <button
+        onClick={() => setOpen(prev => !prev)}
+        className="relative group focus:outline-none"
+        title="Profile options"
+      >
+        <img
+          src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
+          alt={user.name}
+          className="h-9 w-9 rounded-full ring-2 ring-[var(--neon)] bg-muted group-hover:ring-4 transition-all duration-200"
+        />
+        <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-background" />
+      </button>
+
+      {/* Dropdown popup — appears to the right of the sidebar */}
+      {open && (
+        <div className="absolute bottom-0 left-full ml-3 z-50 w-64 glass-strong rounded-2xl shadow-2xl border border-border/50 overflow-hidden animate-in slide-in-from-left-2 fade-in duration-150">
+          {/* Profile header */}
+          <div className="p-4 border-b border-border/50">
+            <div className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <img
+                  src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
+                  alt={user.name}
+                  className="h-11 w-11 rounded-full ring-2 ring-[var(--neon)]"
+                />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-background" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-sm truncate">{user.name}</div>
+                <div className="text-xs text-muted-foreground truncate">@{user.username}</div>
+              </div>
+            </div>
+            {/* Role badge */}
+            <div className="mt-3">
+              {isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gradient-to-r from-[var(--neon)]/20 to-[var(--primary)]/20 text-[var(--neon)] border border-[var(--neon)]/30">
+                  <Shield className="h-3 w-3" />
+                  {user.role === "moderator" ? "Moderator" : "Administrator"}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-accent text-muted-foreground">
+                  User
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Menu items */}
+          <div className="p-2 space-y-0.5">
+            {/* Admin Dashboard — only for admin/moderator */}
+            {isAdmin && (
+              <Link
+                to="/admin"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-[var(--neon)] hover:bg-[var(--neon)]/10 transition group"
+              >
+                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--neon)] to-[var(--primary)] flex items-center justify-center shadow-sm group-hover:scale-105 transition">
+                  <LayoutDashboard className="h-4 w-4 text-white" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold">Admin Dashboard</div>
+                  <div className="text-[10px] text-muted-foreground">Manage users & platform</div>
+                </div>
+              </Link>
+            )}
+
+            {/* Settings */}
+            <Link
+              to="/app/settings"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm hover:bg-accent/50 transition group"
+            >
+              <div className="h-8 w-8 rounded-lg bg-accent flex items-center justify-center group-hover:scale-105 transition">
+                <Settings className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div>
+                <div className="text-sm font-medium">Settings</div>
+                <div className="text-[10px] text-muted-foreground">Profile, privacy & more</div>
+              </div>
+            </Link>
+          </div>
+
+          {/* Logout */}
+          <div className="p-2 border-t border-border/50">
+            <button
+              onClick={() => { logout(); nav({ to: "/login" }); setOpen(false); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-destructive hover:bg-destructive/10 transition group"
+            >
+              <div className="h-8 w-8 rounded-lg bg-destructive/10 flex items-center justify-center group-hover:scale-105 transition">
+                <LogOut className="h-4 w-4" />
+              </div>
+              <div className="text-sm font-medium">Sign out</div>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

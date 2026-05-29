@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as PreviewRouteImport } from './routes/preview'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ForgotRouteImport } from './routes/forgot'
 import { Route as AppRouteImport } from './routes/app'
@@ -34,6 +35,11 @@ const VerifyRoute = VerifyRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewRoute = PreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/preview': typeof PreviewRoute
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/preview': typeof PreviewRoute
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/forgot': typeof ForgotRoute
   '/login': typeof LoginRoute
+  '/preview': typeof PreviewRoute
   '/signup': typeof SignupRoute
   '/verify': typeof VerifyRoute
   '/app/calls': typeof AppCallsRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/forgot'
     | '/login'
+    | '/preview'
     | '/signup'
     | '/verify'
     | '/app/calls'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/forgot'
     | '/login'
+    | '/preview'
     | '/signup'
     | '/verify'
     | '/app/calls'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/forgot'
     | '/login'
+    | '/preview'
     | '/signup'
     | '/verify'
     | '/app/calls'
@@ -221,6 +233,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ForgotRoute: typeof ForgotRoute
   LoginRoute: typeof LoginRoute
+  PreviewRoute: typeof PreviewRoute
   SignupRoute: typeof SignupRoute
   VerifyRoute: typeof VerifyRoute
 }
@@ -239,6 +252,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview': {
+      id: '/preview'
+      path: '/preview'
+      fullPath: '/preview'
+      preLoaderRoute: typeof PreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -384,6 +404,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ForgotRoute: ForgotRoute,
   LoginRoute: LoginRoute,
+  PreviewRoute: PreviewRoute,
   SignupRoute: SignupRoute,
   VerifyRoute: VerifyRoute,
 }

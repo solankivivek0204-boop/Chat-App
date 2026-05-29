@@ -42,6 +42,7 @@ export function useGroupChat(groupId: string) {
     mediaPublicId?: string;
     mediaMimeType?: string;
     mediaSize?: number;
+    audioDuration?: number;
     replyTo?: string | null;
   }) => {
     const res = await axios.post(`/groups/${groupId}/messages`, payload);

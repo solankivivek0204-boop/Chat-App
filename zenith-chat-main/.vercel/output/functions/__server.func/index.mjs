@@ -18,7 +18,9 @@ function lazyService(loader) {
   };
 }
 const services = {
-  ["ssr"]: lazyService(() => import("./_ssr/index.mjs"))
+  ["ssr"]: lazyService(() => import("./_ssr/index.mjs").then(function(n) {
+    return n.i;
+  }))
 };
 globalThis.__nitro_vite_envs__ = services;
 const headers = ((m) => function headersRouteRule(event) {

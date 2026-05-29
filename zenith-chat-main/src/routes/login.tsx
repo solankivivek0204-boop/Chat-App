@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AuthShell, Field, GoogleButton, PrimaryButton } from "@/components/auth-shell";
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 
 type LoginSearch = {
@@ -20,7 +20,13 @@ export const Route = createFileRoute("/login")({
 function Login() {
   const nav = useNavigate();
   const search = Route.useSearch();
-  const { login } = useAuth();
+  const { login, user, loading } = useAuth();
+
+  useEffect(() => {
+    if (!loading && user) {
+      nav({ to: "/app" });
+    }
+  }, [user, loading, nav]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [formErrors, setFormErrors] = useState<any>({});

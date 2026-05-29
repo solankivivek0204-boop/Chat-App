@@ -5,7 +5,7 @@ import {
   Users, MessageSquare, AlertTriangle, Activity, TrendingUp, TrendingDown,
   Search, MoreVertical, Shield, Ban, Trash2, Eye, MapPin, Smartphone,
   LayoutDashboard, UserCog, Flag, FileWarning, ScrollText, ArrowUpRight, Loader2, Check,
-  LogOut, Key
+  LogOut, Key, Crown
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import axios from "axios";
@@ -177,15 +177,10 @@ function Admin() {
   const [loadingReports, setLoadingReports] = useState(true);
   const [loadingLogs, setLoadingLogs] = useState(true);
 
-  // Authentication & Role Check
+  // Authentication Check
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) {
-        navigate({ to: '/login', search: { redirect: '/admin' } });
-      } else if (user.role !== 'admin' && user.role !== 'moderator') {
-        toast.error("Unauthorized access.");
-        navigate({ to: '/' });
-      }
+    if (!authLoading && !user) {
+      navigate({ to: '/login', search: { redirect: '/admin' } });
     }
   }, [user, authLoading, navigate]);
 
@@ -244,6 +239,16 @@ function Admin() {
     });
   };
 
+  const handleUpdateUserRole = async (id: string, role: string) => {
+    try {
+      await axios.patch(`/admin/users/${id}/status`, { role });
+      toast.success(`User role changed to ${role}`);
+      fetchUsers();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to update user role.");
+    }
+  };
+
   const handleUpdateUserStatus = async (id: string, status: string) => {
     try {
       await axios.patch(`/admin/users/${id}/status`, { status });
@@ -275,8 +280,37 @@ function Admin() {
     }
   };
 
-  if (authLoading || !user || (user.role !== 'admin' && user.role !== 'moderator')) {
+  if (authLoading || !user) {
     return <div className="h-screen w-screen flex items-center justify-center text-muted-foreground"><Loader2 className="animate-spin h-6 w-6 mr-2" /> Authenticating admin...</div>;
+  }
+
+  if (user.role !== 'admin' && user.role !== 'moderator') {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-background px-4">
+        <Shield className="h-16 w-16 text-destructive mb-4 opacity-80" />
+        <h1 className="text-3xl font-bold mb-2">Access Denied</h1>
+        <p className="text-muted-foreground text-center max-w-sm mb-8">
+          You are currently logged in as <span className="font-semibold text-foreground">{user.username}</span>, which does not have administrator privileges.
+        </p>
+        <div className="flex gap-4">
+          <button
+            onClick={() => navigate({ to: '/app' })}
+            className="px-6 py-2.5 rounded-full glass hover:bg-accent transition text-sm font-medium"
+          >
+            Return to App
+          </button>
+          <button
+            onClick={async () => {
+              await logout();
+              navigate({ to: '/login', search: { redirect: '/admin' } });
+            }}
+            className="px-6 py-2.5 rounded-full bg-destructive text-white hover:bg-destructive/90 transition text-sm font-medium"
+          >
+            Sign in as Admin
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const statCards = [
@@ -446,6 +480,8 @@ function Admin() {
                         <td className="px-5 py-3">
                           <div className="flex gap-1">
                             <IconAction icon={Key} onClick={() => setChangePasswordModal({ isOpen: true, userId: u._id, username: u.username })} title="Change Password" />
+                            {u.role === 'user' && <IconAction icon={Crown} onClick={() => handleUpdateUserRole(u._id, 'admin')} title="Promote to Admin" />}
+                            {u.role === 'admin' && <IconAction icon={UserCog} onClick={() => handleUpdateUserRole(u._id, 'user')} title="Demote to User" />}
                             {u.status !== 'Active' && <IconAction icon={Check} onClick={() => handleUpdateUserStatus(u._id, 'Active')} title="Activate" />}
                             {u.status !== 'Banned' && <IconAction icon={Ban} onClick={() => handleUpdateUserStatus(u._id, 'Banned')} title="Ban" />}
                             <IconAction icon={Trash2} danger onClick={() => handleDeleteUser(u._id)} title="Delete" />

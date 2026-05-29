@@ -16,7 +16,7 @@ export default defineConfig({
   },
   plugins: [
     nitro({
-      preset: "vercel",
+      preset: process.env.NITRO_PRESET || (process.env.NETLIFY ? "netlify" : (process.env.VERCEL === "1" ? "vercel" : undefined)),
     }),
   ],
 });

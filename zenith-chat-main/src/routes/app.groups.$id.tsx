@@ -1,6 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useRef, useCallback, useEffect } from "react";
-import { MoreVertical, Send, Smile, Paperclip, Image as Img, Mic, X, StopCircle, Sparkles, Settings, Users, AlertCircle } from "lucide-react";
+import { MoreVertical, Send, Smile, Paperclip, Image as Img, Mic, X, StopCircle, Sparkles, Settings, Users, AlertCircle, ChevronLeft } from "lucide-react";
 import axios from "axios";
 import EmojiPicker from "emoji-picker-react";
 import { useGroupChat } from "../hooks/useGroupChat";
@@ -53,12 +53,27 @@ function GroupChatRoom() {
     await sendMessage({ message: text, replyTo: replyingTo?._id || null });
   };
 
-  const uploadAndSend = useCallback(async (file: File, type: string) => {
+  const uploadAndSend = useCallback(async (file: File, type: string, duration?: number) => {
     setIsUploading(true);
     try {
       const fd = new FormData(); fd.append("file", file);
       const { data } = await axios.post("/messages/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
-      await sendMessage({ message: file.name, messageType: data.type || type, media: data.url, mediaPublicId: data.publicId || "", mediaMimeType: data.mimeType || file.type || "", mediaSize: data.size || file.size || 0, replyTo: replyingTo?._id || null });
+      
+      const payload: any = {
+        message: file.name,
+        messageType: data.type || type,
+        media: data.url,
+        mediaPublicId: data.publicId || "",
+        mediaMimeType: data.mimeType || file.type || "",
+        mediaSize: data.size || file.size || 0,
+        replyTo: replyingTo?._id || null
+      };
+
+      if ((data.type || type) === "voice" && duration) {
+        payload.audioDuration = duration;
+      }
+
+      await sendMessage(payload);
       setReplyingTo(null);
     } catch (e) { console.error(e); } finally { setIsUploading(false); }
   }, [sendMessage, replyingTo]);
@@ -112,13 +127,24 @@ function GroupChatRoom() {
       >
         {/* Header */}
         <header className="h-16 px-4 flex items-center justify-between glass border-b border-border/50 z-10">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[var(--neon)]/60 to-[var(--neon-2)]/60 flex items-center justify-center font-bold text-white shrink-0">
-              {group.name?.[0]?.toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="font-semibold truncate">{group.name}</div>
-              <div className="text-xs text-muted-foreground">{group.members?.length || 0} members · {onlineCount} online</div>
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Back button on mobile */}
+            <Link
+              to="/app/groups"
+              className="md:hidden h-10 w-10 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground flex items-center justify-center shrink-0 mr-1"
+              title="Back to groups"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </Link>
+
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[var(--neon)]/60 to-[var(--neon-2)]/60 flex items-center justify-center font-bold text-white shrink-0">
+                {group.name?.[0]?.toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="font-semibold truncate">{group.name}</div>
+                <div className="text-xs text-muted-foreground">{group.members?.length || 0} members · {onlineCount} online</div>
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -156,7 +182,7 @@ function GroupChatRoom() {
             </div>
 
             {/* Input */}
-            <div className="p-4 md:p-5 pb-20 md:pb-5 relative">
+            <div className="p-4 md:p-5 pb-4 md:pb-5 relative">
               {showEmoji && (
                 <div className="absolute bottom-full mb-2 left-4 z-50 animate-fade-in shadow-2xl">
                   <EmojiPicker onEmojiClick={(e: any) => setDraft(p => p + e.emoji)} theme={"dark" as any} />

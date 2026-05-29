@@ -1,8 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { ChatListPanel } from "./app";
 import {
   Phone, Video, MoreVertical, Pin, Search, Smile, Paperclip, Image as ImageIcon,
-  Mic, Send, Reply, Forward, Check, CheckCheck, Play, Pause, Sparkles, X, StopCircle, AlertCircle, Trash2,
+  Mic, Send, Reply, Forward, Check, CheckCheck, Play, Pause, Sparkles, X, StopCircle, AlertCircle, Trash2, ChevronLeft,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import axios from "axios";
@@ -337,24 +337,35 @@ function ChatRoom() {
       >
         {/* Header */}
         <header className="h-16 px-4 flex items-center justify-between glass border-b border-border/50 z-10">
-          <div className="flex items-center gap-3 min-w-0 cursor-pointer" onClick={() => setShowProfile(true)}>
-            <div className="relative">
-              <img src={chatUser.avatar} className="h-10 w-10 rounded-full" alt={chatUser.name} />
-              {isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-card" />}
-            </div>
-            <div className="min-w-0">
-              <div className="font-semibold truncate hover:text-[var(--neon)] transition">{chatUser.name}</div>
-              <div className="text-xs text-muted-foreground flex items-center gap-1">
-                {remoteTyping ? (
-                  <span className="text-[var(--neon)] animate-pulse">typing…</span>
-                ) : isOnline ? (
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[var(--success)] inline-block animate-pulse" />
-                    <span className="text-[var(--success)]">Online</span>
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground/70">Offline</span>
-                )}
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Back button on mobile */}
+            <Link
+              to="/app/chats"
+              className="md:hidden h-10 w-10 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground flex items-center justify-center shrink-0 mr-1"
+              title="Back to chats"
+            >
+              <ChevronLeft className="h-6 w-6" />
+            </Link>
+
+            <div className="flex items-center gap-3 cursor-pointer min-w-0" onClick={() => setShowProfile(true)}>
+              <div className="relative shrink-0">
+                <img src={chatUser.avatar} className="h-10 w-10 rounded-full" alt={chatUser.name} />
+                {isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--success)] ring-2 ring-card" />}
+              </div>
+              <div className="min-w-0">
+                <div className="font-semibold truncate hover:text-[var(--neon)] transition">{chatUser.name}</div>
+                <div className="text-xs text-muted-foreground flex items-center gap-1">
+                  {remoteTyping ? (
+                    <span className="text-[var(--neon)] animate-pulse">typing…</span>
+                  ) : isOnline ? (
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-[var(--success)] inline-block animate-pulse" />
+                      <span className="text-[var(--success)]">Online</span>
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground/70">Offline</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -399,7 +410,7 @@ function ChatRoom() {
         </div>
 
         {/* Input */}
-        <div className="p-4 md:p-5 pb-20 md:pb-5 relative">
+        <div className="p-4 md:p-5 pb-4 md:pb-5 relative">
           {showEmoji && !(isRecording || isPreview || isRecordUploading) && (
             <div className="absolute bottom-full mb-2 left-4 z-50 animate-fade-in shadow-2xl">
               <EmojiPicker onEmojiClick={onEmojiClick} theme={"dark" as any} />

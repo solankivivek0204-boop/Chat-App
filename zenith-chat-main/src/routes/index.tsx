@@ -5,6 +5,7 @@ import {
   ArrowRight, MessageSquare, Phone, Video, Shield, Zap, Users, Sparkles,
   Lock, Globe, ChevronRight, Star,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -19,6 +20,8 @@ export const Route = createFileRoute("/")({
 });
 
 function Landing() {
+  const { user } = useAuth();
+
   return (
     <div className="relative min-h-screen overflow-x-hidden">
       {/* animated mesh background */}
@@ -38,15 +41,26 @@ function Landing() {
             </div>
             <div className="flex items-center gap-2">
               <ThemeToggle />
-              <Link to="/login" className="hidden sm:inline-flex h-9 items-center px-4 rounded-full text-sm hover:bg-accent transition">
-                Sign in
-              </Link>
-              <Link
-                to="/app"
-                className="inline-flex h-9 items-center gap-1.5 px-4 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] to-[var(--primary)] text-white glow-primary hover:scale-[1.02] transition-transform"
-              >
-                Launch app <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {!user ? (
+                <>
+                  <Link to="/login" className="hidden sm:inline-flex h-9 items-center px-4 rounded-full text-sm hover:bg-accent transition">
+                    Sign in
+                  </Link>
+                  <Link
+                    to="/signup"
+                    className="inline-flex h-9 items-center gap-1.5 px-4 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] to-[var(--primary)] text-white glow-primary hover:scale-[1.02] transition-transform"
+                  >
+                    Launch app <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  to="/app"
+                  className="inline-flex h-9 items-center gap-1.5 px-4 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] to-[var(--primary)] text-white glow-primary hover:scale-[1.02] transition-transform"
+                >
+                  Go to App <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           </nav>
         </div>
@@ -68,19 +82,31 @@ function Landing() {
           beautifully crafted interface that feels alive.
         </p>
         <div className="mt-10 flex items-center justify-center gap-3 animate-slide-up">
-          <Link
-            to="/signup"
-            className="group inline-flex h-12 items-center gap-2 px-6 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] via-[var(--primary)] to-[var(--neon-2)] text-white glow-primary animate-pulse-glow"
-          >
-            Get started free
-            <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition" />
-          </Link>
-          <Link
-            to="/app"
-            className="inline-flex h-12 items-center gap-2 px-6 rounded-full text-sm font-medium glass hover:glow-neon transition"
-          >
-            See it live
-          </Link>
+          {!user ? (
+            <>
+              <Link
+                to="/signup"
+                className="group inline-flex h-12 items-center gap-2 px-6 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] via-[var(--primary)] to-[var(--neon-2)] text-white glow-primary animate-pulse-glow"
+              >
+                Get started free
+                <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition" />
+              </Link>
+              <Link
+                to="/app"
+                className="inline-flex h-12 items-center gap-2 px-6 rounded-full text-sm font-medium glass hover:glow-neon transition"
+              >
+                See it live
+              </Link>
+            </>
+          ) : (
+            <Link
+              to="/app"
+              className="group inline-flex h-12 items-center gap-2 px-8 rounded-full text-sm font-medium bg-gradient-to-r from-[var(--neon)] via-[var(--primary)] to-[var(--neon-2)] text-white glow-primary animate-pulse-glow"
+            >
+              Go to Dashboard
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition" />
+            </Link>
+          )}
         </div>
 
         {/* Hero preview card */}
@@ -182,7 +208,7 @@ function Landing() {
             { name: "Pro", price: "$8", featured: true, features: ["Everything in Free", "Groups up to 200", "100GB storage", "HD video", "Custom themes"] },
             { name: "Team", price: "$24", features: ["Everything in Pro", "Unlimited members", "1TB storage", "Admin controls", "Priority support"] },
           ].map((p, i) => (
-            <div key={i} className={`relative rounded-3xl p-8 ${p.featured ? "glass-strong glow-primary" : "glass"}`}>
+            <div key={i} className={`relative rounded-3xl p-8 flex flex-col ${p.featured ? "glass-strong glow-primary" : "glass"}`}>
               {p.featured && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[var(--neon)] to-[var(--primary)] text-white text-xs px-3 py-1 rounded-full inline-flex items-center gap-1">
                   <Star className="h-3 w-3" /> Most popular
@@ -193,7 +219,7 @@ function Landing() {
                 <span className="text-4xl font-bold">{p.price}</span>
                 <span className="text-sm text-muted-foreground">/month</span>
               </div>
-              <ul className="mt-6 space-y-2.5 text-sm">
+              <ul className="mt-6 space-y-2.5 text-sm flex-1">
                 {p.features.map(f => (
                   <li key={f} className="flex items-center gap-2 text-muted-foreground">
                     <div className="h-1.5 w-1.5 rounded-full bg-[var(--neon)]" /> {f}

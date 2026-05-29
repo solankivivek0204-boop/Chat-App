@@ -1,6 +1,7 @@
 const User = require('../models/userModel.js');
 const LoginLog = require('../models/loginLogModel.js');
 const generateTokenAndSetCookie = require('../utils/generateToken.js');
+const jwt = require('jsonwebtoken');
 
 const signup = async (req, res) => {
     try {
@@ -43,7 +44,8 @@ const signup = async (req, res) => {
                 username: newUser.username,
                 email: newUser.email,
                 avatar: newUser.avatar,
-                bio: newUser.bio
+                bio: newUser.bio,
+                role: newUser.role
             });
         } else {
             res.status(400).json({ error: "Invalid user data" });
@@ -112,8 +114,8 @@ const logout = (req, res) => {
         res.cookie("jwt", "", {
             maxAge: 0,
             httpOnly: true,
-            sameSite: process.env.NODE_ENV !== "development" ? "strict" : "lax",
-            secure: process.env.NODE_ENV !== "development"
+            sameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === "development" ? "lax" : "none"),
+            secure: process.env.NODE_ENV === "development" ? false : true
         });
         res.status(200).json({ message: "Logged out successfully" });
     } catch (error) {
@@ -124,11 +126,31 @@ const logout = (req, res) => {
 
 const getMe = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id).select("-password");
+        const token = req.cookies.jwt;
+        if (!token) {
+            return res.status(200).json(null);
+        }
+
+        let decoded;
+        try {
+            decoded = jwt.verify(token, process.env.JWT_SECRET);
+        } catch (err) {
+            return res.status(200).json(null);
+        }
+
+        if (!decoded) {
+            return res.status(200).json(null);
+        }
+
+        const user = await User.findById(decoded.userId).select("-password");
+        if (!user) {
+            return res.status(200).json(null);
+        }
+
         res.status(200).json(user);
     } catch (error) {
         console.log("Error in getMe controller", error.message);
-        res.status(500).json({ error: "Internal Server Error" });
+        res.status(200).json(null);
     }
 };
 

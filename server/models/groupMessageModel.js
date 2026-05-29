@@ -17,12 +17,28 @@ const groupMessageSchema = new mongoose.Schema({
     },
     messageType: {
         type: String,
-        enum: ["text", "image", "voice", "file", "system"],
+        enum: ["text", "image", "voice", "video", "file", "system"],
         default: "text"
     },
     media: {
         type: String,
         default: ""
+    },
+    mediaPublicId: {
+        type: String,
+        default: ""
+    },
+    mediaMimeType: {
+        type: String,
+        default: ""
+    },
+    mediaSize: {
+        type: Number,
+        default: 0
+    },
+    audioDuration: {
+        type: Number,
+        default: 0
     },
     replyTo: {
         type: mongoose.Schema.Types.ObjectId,

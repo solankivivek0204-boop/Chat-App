@@ -153,7 +153,7 @@ const sendGroupMessage = async (req, res) => {
     try {
         const { id } = req.params;
         const senderId = req.user._id;
-        const { message, messageType, media, replyTo } = req.body;
+        const { message, messageType, media, mediaPublicId, mediaMimeType, mediaSize, audioDuration, replyTo } = req.body;
 
         const group = await Group.findById(id);
         if (!group || !group.members.some(m => m.toString() === senderId.toString())) {
@@ -166,6 +166,10 @@ const sendGroupMessage = async (req, res) => {
             message: message || "",
             messageType: messageType || "text",
             media: media || "",
+            mediaPublicId: mediaPublicId || "",
+            mediaMimeType: mediaMimeType || "",
+            mediaSize: mediaSize || 0,
+            audioDuration: audioDuration || 0,
             replyTo: replyTo || null
         });
 

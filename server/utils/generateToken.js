@@ -8,8 +8,8 @@ const generateTokenAndSetCookie = (userId, res) => {
     res.cookie("jwt", token, {
         maxAge: 15 * 24 * 60 * 60 * 1000, // 15 days
         httpOnly: true, // prevent XSS attacks
-        sameSite: process.env.NODE_ENV !== "development" ? "strict" : "lax", // prevent CSRF attacks but allow local cross-port dev
-        secure: process.env.NODE_ENV !== "development"
+        sameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === "development" ? "lax" : "none"),
+        secure: process.env.NODE_ENV === "development" ? false : true
     });
 
     return token;

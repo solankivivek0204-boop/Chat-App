@@ -55,6 +55,7 @@ export function GroupBubble({ m, prev, currentUser, onReply }: Props) {
             media={m.media}
             mediaMimeType={m.mediaMimeType}
             mediaSize={m.mediaSize}
+            audioDuration={m.audioDuration}
             isMe={me}
             onOpenLightbox={m.messageType === 'image' || m.messageType === 'video' ? () => {
               const ev = new CustomEvent('openLightbox', { detail: { url: m.media, type: m.messageType, name: m.message } });
